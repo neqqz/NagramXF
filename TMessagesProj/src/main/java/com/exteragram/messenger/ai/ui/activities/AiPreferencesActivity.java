@@ -31,7 +31,6 @@ public class AiPreferencesActivity extends BasePreferencesActivity {
     private static final int ROLE = 2;
     private static final int HISTORY = 3;
     private static final int SHARED_PROVIDER = 4;
-    private static final int SAVE_HISTORY = 5;
     private static final int REPLACE_TELEGRAM_EDITOR = 6;
     private static final int REPLACE_TELEGRAM_SUMMARIES = 7;
     private static final int RESPONSE_STREAMING = 8;
@@ -89,7 +88,6 @@ public class AiPreferencesActivity extends BasePreferencesActivity {
         items.add(UItem.asSettingsCell(ROLE, R.drawable.msg_openprofile, LocaleController.getString(R.string.AIChatRoles), AiConfig.getSelectedRole()));
         items.add(UItem.asSettingsCell(HISTORY, R.drawable.msg_discuss, LocaleController.getString(R.string.AIChatMessageHistory), getHistoryValue()));
         items.add(UItem.asCheck(SHARED_PROVIDER, LocaleController.getString(R.string.AIChatUseLlmProvider), R.drawable.outline_ai_translate2).setChecked(AiConfig.useLlmProviderConfig.Bool()));
-        items.add(UItem.asCheck(SAVE_HISTORY, LocaleController.getString(R.string.AIChatSaveHistory), null).setChecked(AiConfig.saveHistoryConfig.Bool()));
         items.add(UItem.asShadow(LocaleController.getString(R.string.AIChatHistoryInfo)));
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.AIReplaceTelegram)));
@@ -163,9 +161,6 @@ public class AiPreferencesActivity extends BasePreferencesActivity {
                 refreshRows();
                 return;
             }
-            case SAVE_HISTORY:
-                toggle(AiConfig.saveHistoryConfig, item);
-                return;
             case REPLACE_TELEGRAM_EDITOR:
                 toggle(NaConfig.INSTANCE.getReplaceTelegramAiEditor(), item);
                 return;
