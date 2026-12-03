@@ -87,8 +87,10 @@ public class AiPreferencesActivity extends BasePreferencesActivity {
         items.add(UItem.asSettingsCell(ENDPOINT, R.drawable.msg_language, LocaleController.getString(R.string.AIChatServices), getEndpointValue()));
         items.add(UItem.asSettingsCell(ROLE, R.drawable.msg_openprofile, LocaleController.getString(R.string.AIChatRoles), AiConfig.getSelectedRole()));
         items.add(UItem.asSettingsCell(HISTORY, R.drawable.msg_discuss, LocaleController.getString(R.string.AIChatMessageHistory), getHistoryValue()));
-        items.add(UItem.asCheck(SHARED_PROVIDER, LocaleController.getString(R.string.AIChatUseLlmProvider), R.drawable.outline_ai_translate2).setChecked(AiConfig.useLlmProviderConfig.Bool()));
         items.add(UItem.asShadow(LocaleController.getString(R.string.AIChatHistoryInfo)));
+
+        items.add(UItem.asCheck(SHARED_PROVIDER, LocaleController.getString(R.string.AIChatUseLlmProvider), R.drawable.magic_stick).setChecked(AiConfig.useLlmProviderConfig.Bool()));
+        items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.AIReplaceTelegram)));
         items.add(UItem.asCheck(REPLACE_TELEGRAM_EDITOR, LocaleController.getString(R.string.AIFeaturesEditor), LocaleController.getString(R.string.AIReplaceTelegramEditorInfo)).setChecked(NaConfig.INSTANCE.getReplaceTelegramAiEditor().Bool()));
@@ -153,38 +155,37 @@ public class AiPreferencesActivity extends BasePreferencesActivity {
                 presentFragment(new AiHistoryActivity());
                 return;
             case SHARED_PROVIDER: {
-                boolean enabled = AiConfig.useLlmProviderConfig.toggleConfigBool();
+                AiConfig.useLlmProviderConfig.toggleConfigBool();
                 AiConfig.syncFields();
                 // the two providers keep separate histories
                 AiConfig.clearConversationHistory();
-                item.setChecked(enabled);
                 refreshRows();
                 return;
             }
             case REPLACE_TELEGRAM_EDITOR:
-                toggle(NaConfig.INSTANCE.getReplaceTelegramAiEditor(), item);
+                toggle(NaConfig.INSTANCE.getReplaceTelegramAiEditor());
                 return;
             case REPLACE_TELEGRAM_SUMMARIES:
-                toggle(NaConfig.INSTANCE.getReplaceTelegramAiSummaries(), item);
+                toggle(NaConfig.INSTANCE.getReplaceTelegramAiSummaries());
                 return;
             case RESPONSE_STREAMING:
-                toggle(AiConfig.responseStreamingConfig, item);
+                toggle(AiConfig.responseStreamingConfig);
                 return;
             case SHOW_RESPONSE_ONLY:
-                toggle(AiConfig.showResponseOnlyConfig, item);
+                toggle(AiConfig.showResponseOnlyConfig);
                 return;
             case INSERT_AS_QUOTE:
-                toggle(AiConfig.insertAsQuoteConfig, item);
+                toggle(AiConfig.insertAsQuoteConfig);
                 return;
             default:
                 break;
         }
     }
 
-    private void toggle(ConfigItem config, UItem item) {
-        boolean enabled = config.toggleConfigBool();
+    private void toggle(ConfigItem config) {
+        config.toggleConfigBool();
         AiConfig.syncFields();
-        item.setChecked(enabled);
+        // Keep the previous row state intact so the adapter diff can detect the change.
         refreshRows();
     }
 
