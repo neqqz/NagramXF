@@ -12,7 +12,7 @@ import traceback
 
 from _account_context import _call_account_hook
 
-__version__ = "1.4.9.4"
+__version__ = "1.4.9.5"
 __beta__ = False
 
 version_str = __version__
@@ -56,9 +56,15 @@ def _is_safe_mode_importer_entry(entry):
     return False
 
 
+def _set_elyx_state(state):
+    from java.lang import System
+    System.setProperty("elyx.state", state)
+
+
 def _report_elyx_failure(error):
     details = traceback.format_exc()
     print(details)
+    _set_elyx_state(f"failed, sdk {__version__}:\n{details}")
     try:
         from android.widget import Toast
         from org.telegram.messenger import AndroidUtilities, ApplicationLoader, FileLog
@@ -74,9 +80,11 @@ def __start__():
     """Return a truthy value to mark the SDK as initialized."""
     try:
         import sys
+        _set_elyx_state(f"starting, sdk {__version__}")
         import elyxcore
         sys.modules.setdefault("elyx", elyxcore)
         elyxcore._setup()
+        _set_elyx_state(f"setup done, sdk {__version__}")
     except Exception as e:
         # A broken Elyx engine must not take .plugin support down with it.
         _report_elyx_failure(e)

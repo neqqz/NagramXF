@@ -910,6 +910,11 @@ public class PluginsController implements PluginsHooks {
             } catch (Throwable t) {
                 showInstallDialogError(baseFragment, file.getName(), t);
             }
+        } else {
+            // The SDK records how the Elyx start went, see _sdk_version.py.
+            showInstallDialogError(baseFragment, file.getName(), new IllegalStateException(
+                    "No engine accepts " + file.getName() + "; engines=" + engines.keySet()
+                            + "; elyx=" + System.getProperty("elyx.state", "never started")));
         }
     }
 
