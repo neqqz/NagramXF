@@ -408,7 +408,9 @@ public class PluginsController implements PluginsHooks {
             return false;
         }
         String path = MessageHelper.getPathToMessage(messageObject);
-        return !TextUtils.isEmpty(path) && isPlugin(new File(path), messageObject);
+        // Claim known extensions even with no engine, so showInstallDialog can say why.
+        return !TextUtils.isEmpty(path) && (getPluginExtension(messageObject.getDocumentName()) != null
+                || isPlugin(new File(path), messageObject));
     }
 
     public static boolean isPlugin(File file) {
