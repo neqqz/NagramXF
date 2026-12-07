@@ -8,6 +8,7 @@
 # Licensed under the GNU GPL v. 3 or later, with the additional terms
 # in ADDITIONAL_TERMS.md at the root of the repository.
 
+import functools
 import io
 import traceback
 from typing import Callable, Optional, Any, Union
@@ -145,6 +146,8 @@ def safe_run_on_queue(fn):
 
 
 def safe_func(fn):
+    # The class bridge takes the Java method name from the function, so keep it.
+    @functools.wraps(fn)
     def _fn(*args, **kwargs):
         try:
             # stack = " | ".join([ff.filename + ":" + str(ff.lineno) + " in " + ff.function for ff in inspect.stack()])
