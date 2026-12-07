@@ -317,4 +317,8 @@
     <string name="AIChatProtocolOpenAi">OpenAI 호환</string>
     <string name="AIChatProtocolAnthropic">Anthropic Claude</string>
     <string name="AIChatProtocolGemini">Google Gemini</string>
+    <string name="FeedUseOfficialNews">피드 탭에서 공식 News 사용</string>
+    <string name="FeedUseOfficialNewsInfo">하단 피드 탭의 사용자 지정 채널 피드를 Telegram 공식 News로 대체합니다.</string>
+    <string name="FeedSwitchToOfficialNews">공식 News로 전환</string>
+    <string name="FeedSwitchToCustom">사용자 지정 피드로 전환</string>
 </resources>
