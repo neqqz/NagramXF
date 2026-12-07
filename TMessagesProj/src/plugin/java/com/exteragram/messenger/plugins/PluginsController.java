@@ -137,6 +137,10 @@ public class PluginsController implements PluginsHooks {
         return initialized;
     }
 
+    public boolean isInitialized() {
+        return initialized;
+    }
+
     private final Runnable updateNotificationRunnable = () -> {
         NotificationCenter.getGlobalInstance().postNotificationNameOnUIThread(NotificationCenter.pluginsUpdated);
         NotificationCenter.getGlobalInstance().postNotificationNameOnUIThread(NotificationCenter.pluginMenuItemsUpdated);
