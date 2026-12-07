@@ -99,10 +99,6 @@ def _to_java_class_array(class_objects: List[Any]):
     return jarray(jclass("java.lang.Class"), list(class_objects))
 
 
-def _to_java_string_list(values: List[str]):
-    return jarray(jclass("java.lang.String"), list(values)) if values else jarray(jclass("java.lang.String"), [])
-
-
 def _to_java_object_list(values):
     """Build a java.util.ArrayList from a Python sequence, or None if empty."""
     if not values:
@@ -643,7 +639,7 @@ class _ClassMeta:
                 decl.override,
                 "mvel",
                 decl.code,
-                _to_java_string_list(decl.argument_names),
+                _to_java_object_list(decl.argument_names),
             ))
 
         # field specs
@@ -655,7 +651,8 @@ class _ClassMeta:
             accessor_specs = [ClassProxy.FieldMethodSpec(a.name, a.modifiers, a.getter)
                               for a in fdecl.accessors]
             if accessor_specs:
-                field_specs.append(ClassProxy.FieldSpec(fdecl.field_name, field_cls, fdecl.modifiers, accessor_specs))
+                field_specs.append(ClassProxy.FieldSpec(fdecl.field_name, field_cls, fdecl.modifiers,
+                                                        _to_java_object_list(accessor_specs)))
             else:
                 field_specs.append(ClassProxy.FieldSpec(fdecl.field_name, field_cls, fdecl.modifiers))
 
@@ -664,7 +661,9 @@ class _ClassMeta:
         if self.class_builders:
             dex_maker_hook = _DexMakerHookProxy(self.class_builders)
 
-        interfaces = self.interfaces or None
+        # Chaquopy turns Python lists into arrays only, never java.util.List.
+        interfaces = (jclass("java.util.Arrays").asList(_to_java_class_array(self.interfaces))
+                      if self.interfaces else None)
         name_suffix = self.custom_name or None
 
         generated = ClassProxy.createProxyClass(
@@ -674,8 +673,8 @@ class _ClassMeta:
             interfaces,
             _to_java_object_list(self.methods),
             _to_java_object_list(self.constructors),
-            method_specs if method_specs else None,
-            field_specs if field_specs else None,
+            _to_java_object_list(method_specs),
+            _to_java_object_list(field_specs),
             name_suffix,
         )
         self.generated = generated
