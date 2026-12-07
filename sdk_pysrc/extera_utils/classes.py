@@ -30,17 +30,12 @@ ClassProxy = jclass("com.exteragram.messenger.plugins.utils.ClassProxy")
 Utilities = jclass("org.telegram.messenger.Utilities")
 
 # ---- primitive Java type objects (for ClassProxy.ProxyMethodSpec) ----
-_PRIMITIVE_CLASS = {
-    "void": None,
-    "boolean": jboolean,
-    "byte": jbyte,
-    "char": jchar,
-    "short": jshort,
-    "int": jint,
-    "long": jlong,
-    "float": jfloat,
-    "double": jdouble,
-}
+# jint and friends are value wrappers; signatures need the primitive java.lang.Class.
+_PRIMITIVE_CLASS = {"void": None, **{
+    name: jclass("java.lang." + box).TYPE for name, box in (
+        ("boolean", "Boolean"), ("byte", "Byte"), ("char", "Character"), ("short", "Short"),
+        ("int", "Integer"), ("long", "Long"), ("float", "Float"), ("double", "Double"))
+}}
 
 _MODIFIER_PUBLIC = 0x1
 
@@ -94,9 +89,7 @@ def _type_display_name(type_spec: Any) -> str:
 
 def _to_java_class_array(class_objects: List[Any]):
     """Build a Java Class[] array from resolved class objects."""
-    if not class_objects:
-        return jarray(jclass("java.lang.Class"), [])
-    return jarray(jclass("java.lang.Class"), list(class_objects))
+    return jarray(jclass("java.lang.Class"))(list(class_objects))
 
 
 def _to_java_object_list(values):
@@ -770,9 +763,9 @@ def _normalize_pre_constructor_result(result: Any, arg_count: int):
     if result is None:
         return None
     if isinstance(result, (list, tuple)):
-        return jarray(jclass("java.lang.Object"), list(result))
+        return jarray(jclass("java.lang.Object"))(list(result))
     if arg_count == 1:
-        return jarray(jclass("java.lang.Object"), [result])
+        return jarray(jclass("java.lang.Object"))([result])
     return None
 
 
