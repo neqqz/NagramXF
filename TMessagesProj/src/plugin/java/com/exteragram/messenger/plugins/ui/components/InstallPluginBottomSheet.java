@@ -737,6 +737,7 @@ public class InstallPluginBottomSheet extends BottomSheetWithRecyclerListView {
     public static class PluginInstallParams {
         public final String filePath;
         public final boolean trusted;
+        public final MessageObject messageObject;
         // Set by the Elyx engine. shortcut: icon, bundled packages and the required list are not drawn yet.
         public android.graphics.drawable.Drawable iconDrawable;
         public java.util.List<?> requiredPlugins;
@@ -745,8 +746,13 @@ public class InstallPluginBottomSheet extends BottomSheetWithRecyclerListView {
         public CharSequence blockedSubtitle;
 
         public PluginInstallParams(String filePath, boolean trusted) {
+            this(filePath, trusted, null);
+        }
+
+        public PluginInstallParams(String filePath, boolean trusted, MessageObject messageObject) {
             this.filePath = filePath;
             this.trusted = trusted;
+            this.messageObject = messageObject;
         }
 
         public static PluginInstallParams of(MessageObject messageObject) {
@@ -764,7 +770,7 @@ public class InstallPluginBottomSheet extends BottomSheetWithRecyclerListView {
                 long sourceId = -messageObject.getDialogId();
                 trusted = BadgesController.INSTANCE.isTrusted(sourceId);
             }
-            return new PluginInstallParams(MessageHelper.getPathToMessage(messageObject), trusted);
+            return new PluginInstallParams(MessageHelper.getPathToMessage(messageObject), trusted, messageObject);
         }
     }
 }

@@ -372,12 +372,39 @@ public class PluginsController implements PluginsHooks {
         return null;
     }
 
+    public static String getPluginExtension(String fileName) {
+        if (TextUtils.isEmpty(fileName)) {
+            return null;
+        }
+        String lowerCase = fileName.toLowerCase(java.util.Locale.ROOT);
+        if (lowerCase.endsWith(".elyx.zip")) {
+            return ".elyx.zip";
+        }
+        if (lowerCase.endsWith(".eaf.zip")) {
+            return ".eaf.zip";
+        }
+        if (lowerCase.endsWith(".elyx")) {
+            return ".elyx";
+        }
+        if (lowerCase.endsWith(".eaf")) {
+            return ".eaf";
+        }
+        if (lowerCase.endsWith(PluginsConstants.PLUGINS_EXT)) {
+            return PluginsConstants.PLUGINS_EXT;
+        }
+        return null;
+    }
+
+    public static boolean isPluginFileName(String fileName) {
+        return getPluginExtension(fileName) != null;
+    }
+
     public static boolean isPlugin(MessageObject messageObject) {
         if (messageObject == null || messageObject.getDocumentName() == null || !isPluginEngineSupported()) {
             return false;
         }
         String path = MessageHelper.getPathToMessage(messageObject);
-        return !TextUtils.isEmpty(path) && isPlugin(new File(path));
+        return !TextUtils.isEmpty(path) && isPlugin(new File(path), messageObject);
     }
 
     public static boolean isPlugin(File file) {
@@ -405,11 +432,15 @@ public class PluginsController implements PluginsHooks {
     }
 
     public static PluginsEngine getPluginEngine(File file) {
+        return getPluginEngine(file, null);
+    }
+
+    public static PluginsEngine getPluginEngine(File file, MessageObject messageObject) {
         if (file == null) {
             return null;
         }
         for (PluginsEngine engine : engines.values()) {
-            if (engine != null && engine.isPlugin(file)) {
+            if (engine != null && (messageObject != null ? engine.isPlugin(file, messageObject) : engine.isPlugin(file))) {
                 return engine;
             }
         }
@@ -868,7 +899,7 @@ public class PluginsController implements PluginsHooks {
                     .show();
             return;
         }
-        PluginsEngine engine = getPluginEngine(file);
+        PluginsEngine engine = getPluginEngine(file, params.messageObject);
         if (engine != null) {
             try {
                 engine.showInstallDialog(baseFragment, params);
