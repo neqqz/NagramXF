@@ -573,9 +573,31 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         styleHint.show();
 
         updateStyleHintY();
+        // [AI-STYLE-HINT] user 11-25: the tail pointed above the style icons — it was placed once, before the list had
+        // settled (rows still sliding in with the sheet / item animator) and only re-placed on a scroll. It now follows
+        // the style row every frame while it is shown.
+        final HintView2 hint = styleHint;
+        final android.view.ViewTreeObserver.OnPreDrawListener follow = new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                if (styleHint != hint || hint.getParent() == null) {
+                    if (recyclerListView.getViewTreeObserver().isAlive()) recyclerListView.getViewTreeObserver().removeOnPreDrawListener(this);
+                    return true;
+                }
+                placeStyleHint(false);
+                return true;
+            }
+        };
+        recyclerListView.getViewTreeObserver().addOnPreDrawListener(follow);
     }
 
+    private final int[] hintLocA = new int[2], hintLocB = new int[2];
+
     private void updateStyleHintY() {
+        placeStyleHint(true);
+    }
+
+    private void placeStyleHint(boolean hideIfGone) {
         if (styleHint == null) return;
 
         View styleTabs = null;
@@ -590,7 +612,14 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         }
         if (styleTabs != null) {
             styleHint.setVisibility(View.VISIBLE);
-            styleHint.setTranslationY(recyclerListView.getY() + styleTabs.getY() + styleTabs.getHeight());
+            // by window positions: the list isn't a direct child of the sheet's container, so its own y missed the offset
+            // of whatever holds it; the row's y here includes its item-animator translation
+            styleTabs.getLocationInWindow(hintLocA);
+            ((View) styleHint.getParent()).getLocationInWindow(hintLocB);
+            final float y = hintLocA[1] - hintLocB[1] + styleTabs.getHeight() * styleTabs.getScaleY();
+            if (Math.abs(styleHint.getTranslationY() - y) > .5f) styleHint.setTranslationY(y);
+        } else if (!hideIfGone) {
+            styleHint.setVisibility(View.INVISIBLE);
         } else {
             styleHint.setVisibility(View.INVISIBLE);
             styleHint.hide();
@@ -2446,6 +2475,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         private final ButtonWithCounterView button;
 
         private Long emoji_id;
+        private TLRPC.Document selectedDocument;
 
         /** When set the editor works on a locally stored role instead of a server side AI style. */
         private boolean localMode;
@@ -2698,6 +2728,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
                 @Override
                 protected void onEmojiSelected(View emojiView, Long documentId, TLRPC.Document document, TL_stars.TL_starGiftUnique gift, Integer until) {
                     emoji_id = documentId;
+                    selectedDocument = document;
                     updateIcon();
                     updateButton();
                     if (selectAnimatedEmojiDialog != null) {
@@ -2753,6 +2784,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
             editing = tone;
 
             emoji_id = editing.emoji_id;
+            selectedDocument = null;
             updateIcon();
             titleCell.setText(editing.title);
             promptCell.setText(editing.prompt);
@@ -2783,6 +2815,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
             localPreview = false;
             onLocalSaved = onSave;
             emoji_id = emoji != 0 ? emoji : null;
+            selectedDocument = null;
             updateIcon();
 
             titleCell.setMaxLength(maxNameLength);
@@ -2837,7 +2870,9 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
                 icon.setImageResource(R.drawable.menu_smile_add);
                 icon.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_dialogEmptyImage, resourcesProvider), PorterDuff.Mode.SRC_IN));
             } else {
-                icon.setAnimatedEmojiDrawable(new AnimatedEmojiDrawable(AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW_LARGE, currentAccount, emoji_id));
+                icon.setAnimatedEmojiDrawable(selectedDocument != null
+                    ? new AnimatedEmojiDrawable(AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW_LARGE, currentAccount, selectedDocument)
+                    : new AnimatedEmojiDrawable(AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW_LARGE, currentAccount, emoji_id));
                 icon.setColorFilter(null);
                 icon.setEmojiColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_dialogTextBlack, resourcesProvider), PorterDuff.Mode.SRC_IN));
             }
