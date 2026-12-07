@@ -268,7 +268,7 @@ public class NekoAboutActivity extends BaseNekoSettingsActivity {
                     TextDetailSettingsCell detailCell = (TextDetailSettingsCell) holder.itemView;
                     if (position == versionRow) {
                         detailCell.setMultilineDetail(true);
-                        detailCell.setTextAndValue(getSimpleVersion(), getString(R.string.NaxAboutDesc), false);
+                        detailCell.setTextAndValue(getSimpleVersion(), getString(R.string.NaxAboutDesc) + "\nBased on exteraGram: https://github.com/exteraSquad/exteraGram", false);
                     }
                     break;
                 case TYPE_TEXT:

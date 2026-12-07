@@ -153,7 +153,11 @@ public class InstallPluginBottomSheet extends BottomSheetWithRecyclerListView {
         content.setClipToPadding(false);
         root.addView(content, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
-        if (validationResult.plugin.getPack() != null && validationResult.plugin.getIndex() >= 0) {
+        if (params.iconDrawable != null) {
+            ImageView imageView = new ImageView(activity);
+            imageView.setImageDrawable(params.iconDrawable);
+            content.addView(imageView, LayoutHelper.createLinear(78, 78, Gravity.CENTER_HORIZONTAL, 0, 28, 0, 0));
+        } else if (validationResult.plugin.getPack() != null && validationResult.plugin.getIndex() >= 0) {
             BackupImageView imageView = new BackupImageView(activity);
             imageView.setRoundRadius(AndroidUtilities.dp(12));
             imageView.getImageReceiver().setAutoRepeat(1);
@@ -246,6 +250,25 @@ public class InstallPluginBottomSheet extends BottomSheetWithRecyclerListView {
             FrameLayout requirementsRow = new FrameLayout(activity);
             requirementsRow.addView(requirementsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 16, 12, 16, 0));
             rows.add(requirementsRow);
+        }
+
+        if (params.requiredPlugins != null) {
+            for (Object item : params.requiredPlugins) {
+                final RequiredPluginInfo info = (RequiredPluginInfo) item;
+                String text = (info.state == RequiredPluginInfo.STATE_SATISFIED ? "✓ " : "✗ ")
+                        + (info.name != null ? info.name : info.id)
+                        + (info.requiredVersion != null ? " " + info.requiredVersion : "");
+                addExtraRow(activity, text, info.state == RequiredPluginInfo.STATE_SATISFIED || TextUtils.isEmpty(info.downloadUrl) ? null
+                        : v -> {
+                            dismiss();
+                            org.telegram.messenger.browser.Browser.openUrl(activity, info.downloadUrl);
+                        });
+            }
+        }
+        if (params.bundledPackages != null) {
+            for (Object name : params.bundledPackages) {
+                addExtraRow(activity, "📦 " + name, null);
+            }
         }
 
         LinearLayout footer = new LinearLayout(activity);
@@ -698,6 +721,17 @@ public class InstallPluginBottomSheet extends BottomSheetWithRecyclerListView {
             currentHint.hide();
             currentHint = null;
         }
+    }
+
+    private void addExtraRow(android.content.Context context, String text, View.OnClickListener onClick) {
+        TextView view = new TextView(context);
+        view.setText(text);
+        view.setTextSize(1, 14);
+        view.setTextColor(Theme.getColor(onClick != null ? Theme.key_dialogTextLink : Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+        view.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(8), AndroidUtilities.dp(24), 0);
+        view.setOnClickListener(onClick);
+        view.setClickable(onClick != null);
+        rows.add(view);
     }
 
     public static class PluginInstallParams {
