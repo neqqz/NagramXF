@@ -85,6 +85,8 @@ def _type_display_name(type_spec: Any) -> str:
     if isinstance(type_spec, str):
         return type_spec.strip()
     try:
+        if isinstance(type_spec, type):  # jclass proxy: overloads are told apart by this name
+            return str(type_spec.getClass().getName())
         return str(type_spec.getName())
     except Exception:
         return str(type_spec)
@@ -503,10 +505,11 @@ class _ClassMeta:
     # ---- peer registry ----
 
     def get_peer(self, java_instance: Any) -> Any:
-        return self._peers.get(id(java_instance))
+        # Every callback may hand over a new wrapper, so key on the Java object itself.
+        return self._peers.get(jclass("java.lang.System").identityHashCode(java_instance))
 
     def register_peer(self, java_instance: Any, peer: Any):
-        self._peers[id(java_instance)] = peer
+        self._peers[jclass("java.lang.System").identityHashCode(java_instance)] = peer
 
     def _peer_for(self, cls: type, java_instance: Any) -> Any:
         peer = self.get_peer(java_instance)
@@ -969,7 +972,8 @@ class Base:
         pass
 
     def __init__(self, *args, **kwargs):
-        self._jc_java = None
+        # new_instance binds the Java object before __init__ runs, so keep it.
+        self.__dict__.setdefault("_jc_java", None)
 
 
 # ---------------------------------------------------------------------------

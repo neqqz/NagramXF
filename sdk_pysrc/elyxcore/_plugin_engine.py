@@ -138,7 +138,7 @@ class ElyxEngine(Base):
 
         return False
 
-    @joverride(arg_types=[String])
+    # Not part of this app's PluginsEngine, so it must not be declared as an override.
     @safe_func
     def parsePluginMetadata(self, filePath: str):
         try:
