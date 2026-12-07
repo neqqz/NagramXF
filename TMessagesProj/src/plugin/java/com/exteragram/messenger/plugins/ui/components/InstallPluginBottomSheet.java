@@ -260,14 +260,19 @@ public class InstallPluginBottomSheet extends BottomSheetWithRecyclerListView {
             }
         });
         installButton.setText(LocaleController.getString(updating ? R.string.UpdatePlugin : R.string.InstallPlugin), false);
+        if (params.blockedTitle != null) {
+            installButton.setText(params.blockedTitle, false);
+            installButton.setSubText(params.blockedSubtitle, false);
+            installButton.setEnabled(false);
+        }
         installButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (installButton.isLoading()) {
+                if (installButton.isLoading() || params.blockedTitle != null) {
                     return;
                 }
-                PluginsController.PluginsEngine engine = PluginsController.engines.get(PluginsConstants.PYTHON);
-                if (!(engine instanceof PythonPluginsEngine)) {
+                PluginsController.PluginsEngine engine = PluginsController.engines.get(validationResult.plugin.getEngine());
+                if (engine == null) {
                     return;
                 }
                 final boolean enableOnSuccess = enableAfterInstallation;
@@ -284,7 +289,7 @@ public class InstallPluginBottomSheet extends BottomSheetWithRecyclerListView {
                 setAllowNestedScroll(false);
                 setCanDismissWithTouchOutside(false);
                 progressDialog.show();
-                ((PythonPluginsEngine) engine).loadPluginFromFile(params.filePath, validationResult.plugin, new com.exteragram.messenger.plugins.pip.PipController.InstallerDelegate() {
+                final com.exteragram.messenger.plugins.pip.PipController.InstallerDelegate delegate = new com.exteragram.messenger.plugins.pip.PipController.InstallerDelegate() {
                     @Override
                     public boolean isCancelled() {
                         return cancelled.get();
@@ -299,7 +304,8 @@ public class InstallPluginBottomSheet extends BottomSheetWithRecyclerListView {
                             }
                         });
                     }
-                }, enableOnSuccess, new Utilities.Callback<String>() {
+                };
+                final Utilities.Callback<String> onDone = new Utilities.Callback<String>() {
                     @Override
                     public void run(final String error) {
                         AndroidUtilities.runOnUIThread(new Runnable() {
@@ -365,7 +371,12 @@ public class InstallPluginBottomSheet extends BottomSheetWithRecyclerListView {
                             }
                         });
                     }
-                });
+                };
+                if (engine instanceof PythonPluginsEngine) {
+                    ((PythonPluginsEngine) engine).loadPluginFromFile(params.filePath, validationResult.plugin, delegate, enableOnSuccess, onDone);
+                } else {
+                    engine.loadPluginFromFile(params.filePath, validationResult.plugin, onDone, delegate);
+                }
             }
         });
         footer.addView(installButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 12, 12, 12, 12));
@@ -692,6 +703,12 @@ public class InstallPluginBottomSheet extends BottomSheetWithRecyclerListView {
     public static class PluginInstallParams {
         public final String filePath;
         public final boolean trusted;
+        // Set by the Elyx engine. shortcut: icon, bundled packages and the required list are not drawn yet.
+        public android.graphics.drawable.Drawable iconDrawable;
+        public java.util.List<?> requiredPlugins;
+        public java.util.List<?> bundledPackages;
+        public CharSequence blockedTitle;
+        public CharSequence blockedSubtitle;
 
         public PluginInstallParams(String filePath, boolean trusted) {
             this.filePath = filePath;

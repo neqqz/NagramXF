@@ -185,6 +185,8 @@ public class PluginsController implements PluginsHooks {
 
         List<SettingItem> loadPluginSettings(String pluginId);
 
+        void loadPluginFromFile(String filePath, Plugin plugin, Utilities.Callback<String> callback, com.exteragram.messenger.plugins.pip.PipController.InstallerDelegate delegate);
+
         void openInExternalApp(String pluginId);
 
         void openPluginSetting(Plugin plugin, String settingId, BaseFragment baseFragment);

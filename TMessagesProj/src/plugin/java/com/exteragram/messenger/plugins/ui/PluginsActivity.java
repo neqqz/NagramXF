@@ -191,7 +191,10 @@ public class PluginsActivity extends BasePreferencesActivity implements Notifica
                     if (!cacheDir.exists() && !cacheDir.mkdirs()) {
                         throw new IllegalStateException("Failed to create plugin import cache dir");
                     }
-                    File file = File.createTempFile("plugin_import_", PluginsConstants.PLUGINS_EXT, cacheDir);
+                    // The engine is picked by extension, so the temp copy has to keep it.
+                    String name = String.valueOf(org.telegram.messenger.MediaController.getFileName(uri)).toLowerCase(java.util.Locale.ROOT);
+                    String ext = name.endsWith(".elyx") ? ".elyx" : name.endsWith(".eaf") ? ".eaf" : PluginsConstants.PLUGINS_EXT;
+                    File file = File.createTempFile("plugin_import_", ext, cacheDir);
                     try (InputStream inputStream = getParentActivity().getContentResolver().openInputStream(uri);
                          OutputStream outputStream = new FileOutputStream(file)) {
                         if (inputStream == null) {

@@ -1448,6 +1448,11 @@ public class PythonPluginsEngine implements PluginsController.PluginsEngine {
         }
     }
 
+    @Override
+    public void loadPluginFromFile(String sourceFilePath, Plugin plugin, Utilities.Callback<String> callback, PipController.InstallerDelegate delegate) {
+        loadPluginFromFile(sourceFilePath, plugin, delegate, callback);
+    }
+
     public void loadPluginFromFile(String sourceFilePath, Plugin plugin, Utilities.Callback<String> callback) {
         loadPluginFromFile(sourceFilePath, plugin, null, callback);
     }

@@ -8,9 +8,11 @@ Exposes the values the Java host (``PythonPluginsEngine``) reads:
 """
 from __future__ import annotations
 
+import traceback
+
 from _account_context import _call_account_hook
 
-__version__ = "1.4.9.1"
+__version__ = "1.4.9.2"
 __beta__ = False
 
 version_str = __version__
@@ -56,11 +58,23 @@ def _is_safe_mode_importer_entry(entry):
 
 def __start__():
     """Return a truthy value to mark the SDK as initialized."""
+    try:
+        import sys
+        import elyxcore
+        sys.modules.setdefault("elyx", elyxcore)
+        elyxcore._setup()
+    except Exception:
+        # A broken Elyx engine must not take .plugin support down with it.
+        traceback.print_exc()
     return True
 
 
 def __stop__():
-    pass
+    try:
+        import elyxcore
+        elyxcore._stop()
+    except Exception:
+        traceback.print_exc()
 
 
 def _reset_state():

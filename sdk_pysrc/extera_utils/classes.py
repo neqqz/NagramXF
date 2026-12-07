@@ -1113,3 +1113,8 @@ class PyObj:
 
     def __call__(self, *args, **kwargs):
         return self.value
+
+
+def release_plugin(plugin_id=None):
+    # shortcut: proxies are left to the GC, port jrelease tracking if elyx reloads leak.
+    return 0
