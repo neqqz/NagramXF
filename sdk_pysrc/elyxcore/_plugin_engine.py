@@ -112,6 +112,11 @@ class ElyxEngine(Base):
     def plugin_dir(self, plugin_id):
         return Path(self.plugins_dir_path, plugin_id).absolute().as_posix()
 
+    # This app's PluginsEngine also declares isPlugin(File), unlike exteraGram's.
+    @joverride("isPlugin", [File])
+    def is_plugin_file(self, file):
+        return self.isPlugin(file, None)
+
     @joverride(arg_types=[File, MessageObject])
     def isPlugin(self, file: File | None, message_object: MessageObject | None = None) -> bool:
         if not file:
