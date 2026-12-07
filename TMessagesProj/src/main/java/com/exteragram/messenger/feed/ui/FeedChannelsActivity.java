@@ -44,6 +44,7 @@ import java.util.function.Consumer;
  */
 public class FeedChannelsActivity extends BasePreferencesActivity implements NotificationCenter.NotificationCenterDelegate {
     private static final int ID_BOTTOM_TAB = 1073741822;
+    private static final int ID_USE_OFFICIAL_NEWS = 1073741819;
     private static final int ID_UNREAD_COUNTER = 1073741820;
     private static final int ID_INCLUDE_ARCHIVED = 1073741823;
     private static final int ID_WIDE_POSTS = 1073741821;
@@ -216,6 +217,7 @@ public class FeedChannelsActivity extends BasePreferencesActivity implements Not
         if (queryEmpty) {
             items.add(UItem.asHeader(LocaleController.getString(R.string.General)));
             items.add(UItem.asCheck(ID_BOTTOM_TAB, LocaleController.getString(R.string.FeedBottomTab), LocaleController.getString(R.string.FeedBottomTabInfo), true).setChecked(ExteraConfig.getShowFeedTab()));
+            items.add(UItem.asCheck(ID_USE_OFFICIAL_NEWS, LocaleController.getString(R.string.FeedUseOfficialNews), LocaleController.getString(R.string.FeedUseOfficialNewsInfo), true).setChecked(ExteraConfig.getUseOfficialNews()));
             items.add(UItem.asCheck(ID_UNREAD_COUNTER, LocaleController.getString(R.string.FeedUnreadCounter)).setChecked(ExteraConfig.getShowFeedUnreadCounter()));
             items.add(UItem.asCheck(ID_INCLUDE_ARCHIVED, LocaleController.getString(R.string.FeedIncludeArchived)).setChecked(feedConfig.getIncludeArchived()));
             items.add(UItem.asShadow(LocaleController.getString(R.string.FeedIncludeArchivedInfo)));
@@ -258,6 +260,13 @@ public class FeedChannelsActivity extends BasePreferencesActivity implements Not
         int id = item.id;
         if (id == ID_BOTTOM_TAB) {
             ExteraConfig.setShowFeedTab(!ExteraConfig.getShowFeedTab());
+            UniversalRecyclerView recyclerView = this.listView;
+            if (recyclerView != null) {
+                recyclerView.adapter.update(true);
+            }
+            NotificationCenter.getInstance(this.currentAccount).postNotificationNameOnUIThread(NotificationCenter.feedTabVisibleToggled);
+        } else if (id == ID_USE_OFFICIAL_NEWS) {
+            ExteraConfig.setUseOfficialNews(!ExteraConfig.getUseOfficialNews());
             UniversalRecyclerView recyclerView = this.listView;
             if (recyclerView != null) {
                 recyclerView.adapter.update(true);

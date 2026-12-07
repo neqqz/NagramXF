@@ -320,4 +320,8 @@
     <string name="AIChatProtocolOpenAi">OpenAI compatible</string>
     <string name="AIChatProtocolAnthropic">Anthropic Claude</string>
     <string name="AIChatProtocolGemini">Google Gemini</string>
+    <string name="FeedUseOfficialNews">Use Telegram News in Feed tab</string>
+    <string name="FeedUseOfficialNewsInfo">Replace the custom channel feed with Telegram\'s official News feed in the bottom tab.</string>
+    <string name="FeedSwitchToOfficialNews">Switch to Telegram News</string>
+    <string name="FeedSwitchToCustom">Switch to Custom Feed</string>
 </resources>

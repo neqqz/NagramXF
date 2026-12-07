@@ -6,6 +6,7 @@ import androidx.annotation.NonNull;
 
 import com.exteragram.messenger.ExteraConfig;
 
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.glass.GlassTabView;
@@ -161,18 +162,28 @@ public class MainTabsConfigManager {
         return ExteraConfig.getShowFeedTab();
     }
 
+    /** Whether the feed tab slot renders Telegram's official NewsActivity instead of custom Feed. */
+    public static boolean isOfficialNewsTabEnabled() {
+        return isFeedTabEnabled() && ExteraConfig.getUseOfficialNews();
+    }
+
     /** True when the given tab slot should render the feed instead of contacts. */
     public static boolean rendersFeed(TabType type) {
         return type == TabType.CONTACTS && isFeedTabEnabled();
     }
 
     public static boolean isTabEnabled(TabType type) {
-        for (TabState state : getAllTabs()) {
-            if (state.type == type) {
-                return state.enabled;
-            }
+        return isTabEnabled(getAllTabs(), type);
+    }
+
+    public static void setCallsTabEnabled(boolean enabled) {
+        ArrayList<TabState> tabs = getAllTabs();
+        if (isTabEnabled(tabs, TabType.CALLS) == enabled) {
+            return;
         }
-        return false;
+        setTabEnabled(tabs, TabType.CALLS, enabled);
+        saveTabs(tabs);
+        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.mainTabsLayoutChanged);
     }
 
     @NonNull
@@ -190,7 +201,12 @@ public class MainTabsConfigManager {
                 GlassTabView.TabAnimation.CHATS,
                 R.string.MainTabsChats
             );
-            case CONTACTS -> !fromSettings && isFeedTabEnabled() ? GlassTabView.createMainTab(
+            case CONTACTS -> !fromSettings && isOfficialNewsTabEnabled() ? GlassTabView.createMainTab(
+                context,
+                resourceProvider,
+                GlassTabView.TabAnimation.NEWS,
+                R.string.NewsTitle
+            ) : !fromSettings && isFeedTabEnabled() ? GlassTabView.createMainTab(
                 context,
                 resourceProvider,
                 GlassTabView.TabAnimation.FEED,
