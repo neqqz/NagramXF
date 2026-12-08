@@ -169,6 +169,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
     private CastMediaRouteButton castItemButton;
     private boolean castAvailable;
     private LineProgressView progressView;
+    private final com.exteragram.messenger.player.CoverTheme coverTheme;
     private SeekBarView seekBarView;
     /** Optional replacement look; seekBarView stays as the hidden holder of progress and timestamps. */
     private com.exteragram.messenger.player.ui.WavySeekBar wavySeekBar;
@@ -293,7 +294,15 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
     };
 
     public AudioPlayerAlert(final Context context, Theme.ResourcesProvider resourcesProvider) {
+        this(context, xyz.nextalone.nagram.NaConfig.INSTANCE.getPlayerCoverColors().Bool()
+                ? new com.exteragram.messenger.player.CoverTheme(resourcesProvider) : resourcesProvider, true);
+    }
+
+    // The flag only separates the signatures: everything below must see the wrapped provider.
+    private AudioPlayerAlert(final Context context, Theme.ResourcesProvider resourcesProvider, boolean wrapped) {
         super(context, true, resourcesProvider);
+        coverTheme = resourcesProvider instanceof com.exteragram.messenger.player.CoverTheme
+                ? (com.exteragram.messenger.player.CoverTheme) resourcesProvider : null;
         doNotOverlayNavigationBar = true;
         fixNavigationBar();
 
@@ -588,6 +597,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
 
             @Override
             protected void onImageUpdated(ImageReceiver imageReceiver) {
+                extractCoverColors(imageReceiver);
                 final Bitmap b = imageReceiver.getBitmap();
                 final int padding = (b != null && imageReceiver.hasImageLoaded() || imageReceiver.hasBitmapImage()) ? AndroidUtilities.dp(64) : 0;
                 setCustomPaddingRight(padding, true);
@@ -2551,6 +2561,33 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 imageView.setImageDrawable(null);
             }
             imageView.invalidate();
+            if (TextUtils.isEmpty(artworkUrl) && thumbImageLocation == null) {
+                applyCoverSeed(com.exteragram.messenger.player.CoverColorExtractor.NO_SEED);
+            }
+        }
+    }
+
+    private void extractCoverColors(ImageReceiver receiver) {
+        final MessageObject playing = MediaController.getInstance().getPlayingMessageObject();
+        if (coverTheme == null || playing == null) {
+            return;
+        }
+        com.exteragram.messenger.player.CoverColorExtractor.extract(playing, receiver, seed -> {
+            // Extraction is async: ignore the answer for a track that is no longer playing.
+            if (MediaController.getInstance().getPlayingMessageObject() == playing) {
+                applyCoverSeed(seed);
+            }
+        });
+    }
+
+    private void applyCoverSeed(int seed) {
+        if (coverTheme == null || !coverTheme.setSeed(seed)) {
+            return;
+        }
+        ThemeBind.updateTree(container, true);
+        onThemeColorsChanged();
+        if (listView != null && listView.getAdapter() != null) {
+            listView.getAdapter().notifyDataSetChanged();
         }
     }
 

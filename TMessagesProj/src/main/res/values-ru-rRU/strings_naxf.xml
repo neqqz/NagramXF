@@ -416,4 +416,5 @@
     <string name="CustomPillImportAdd">Добавить</string>
     <string name="CustomPillImportAdded">Пилюля добавлена. Управление в настройках pill stack</string>
     <string name="WavySeekBar">Волнистый ползунок в плеере</string>
+    <string name="PlayerCoverColors">Цвета плеера из обложки</string>
 </resources>

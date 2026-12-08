@@ -343,4 +343,5 @@
     <string name="CustomPillImportAdd">Add</string>
     <string name="CustomPillImportAdded">Pill added. Manage it in the pill stack settings</string>
     <string name="WavySeekBar">Wavy seek bar in music player</string>
+    <string name="PlayerCoverColors">Player colors from cover art</string>
 </resources>
