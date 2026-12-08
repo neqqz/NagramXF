@@ -329,4 +329,17 @@
     <string name="IconPackInstallConfirm">Install this icon pack?</string>
     <string name="IconPackInstall">Install</string>
     <string name="IconPackRestart">restart the app to apply</string>
+    <string name="CustomPillMetaBody">Response Text</string>
+    <string name="CustomPillMetaLatency">Latency</string>
+    <string name="CustomPillMetaNow">Current Time</string>
+    <string name="CustomPillMetaStatus">Response Code</string>
+    <string name="CustomPillMetaUpdated">Update Time</string>
+    <string name="CustomPillImportTitle">Add pill</string>
+    <string name="CustomPillImportInvalid">This is not a valid .pill file</string>
+    <string name="CustomPillImportNeedsSecrets">This pill needs secret keys, which cannot be entered yet</string>
+    <string name="CustomPillImportHost">Sends requests to</string>
+    <string name="CustomPillImportNoRequests">Makes no network requests</string>
+    <string name="CustomPillImportShares">Also sends</string>
+    <string name="CustomPillImportAdd">Add</string>
+    <string name="CustomPillImportAdded">Pill added. Manage it in the pill stack settings</string>
 </resources>

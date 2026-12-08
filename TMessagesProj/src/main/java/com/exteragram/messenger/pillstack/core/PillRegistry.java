@@ -145,6 +145,7 @@ public class PillRegistry {
             0xFF8E94D5, 0xFF635A66,
             LastSeenPill::new
         ));
+        com.exteragram.messenger.pillstack.custom.CustomPillStore.registerAll();
     }
 
     public static void register(PillInfo info) {

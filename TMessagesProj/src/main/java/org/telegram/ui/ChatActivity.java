@@ -46608,6 +46608,10 @@ public class ChatActivity extends BaseFragment implements
                     PluginsController.getInstance().showInstallDialog(ChatActivity.this, message);
                     return;
                 }
+                if (message.getDocumentName().toLowerCase().endsWith(".pill")) {
+                    com.exteragram.messenger.pillstack.custom.CustomPillImport.show(getParentActivity(), locFile);
+                    return;
+                }
                 if (message.getDocumentName().toLowerCase().endsWith(".icons")) {
                     tw.nekomimi.nekogram.ui.icons.IconPackStore.showInstallDialog(getParentActivity(), locFile);
                     return;

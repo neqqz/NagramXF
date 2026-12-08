@@ -402,4 +402,17 @@
     <string name="IconPackInstallConfirm">Установить этот пак иконок?</string>
     <string name="IconPackInstall">Установить</string>
     <string name="IconPackRestart">перезапустите приложение</string>
+    <string name="CustomPillMetaBody">Текст ответа</string>
+    <string name="CustomPillMetaLatency">Задержка</string>
+    <string name="CustomPillMetaNow">Текущее время</string>
+    <string name="CustomPillMetaStatus">Код ответа</string>
+    <string name="CustomPillMetaUpdated">Время обновления</string>
+    <string name="CustomPillImportTitle">Добавить пилюлю</string>
+    <string name="CustomPillImportInvalid">Это не похоже на файл .pill</string>
+    <string name="CustomPillImportNeedsSecrets">Пилюле нужны секретные ключи, а вводить их пока негде</string>
+    <string name="CustomPillImportHost">Отправляет запросы на</string>
+    <string name="CustomPillImportNoRequests">Не делает сетевых запросов</string>
+    <string name="CustomPillImportShares">Ещё передаёт</string>
+    <string name="CustomPillImportAdd">Добавить</string>
+    <string name="CustomPillImportAdded">Пилюля добавлена. Управление в настройках pill stack</string>
 </resources>
