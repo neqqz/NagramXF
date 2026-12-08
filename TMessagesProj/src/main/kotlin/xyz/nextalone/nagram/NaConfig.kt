@@ -1599,6 +1599,12 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
+    val wavySeekBar =
+        addConfig(
+            "WavySeekBar",
+            ConfigItem.configTypeBool,
+            false
+        )
     val iconReplacements =
         addConfig(
             "IconReplacements",

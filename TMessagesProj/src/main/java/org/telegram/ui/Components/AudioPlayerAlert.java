@@ -170,6 +170,8 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
     private boolean castAvailable;
     private LineProgressView progressView;
     private SeekBarView seekBarView;
+    /** Optional replacement look; seekBarView stays as the hidden holder of progress and timestamps. */
+    private com.exteragram.messenger.player.ui.WavySeekBar wavySeekBar;
     private SimpleTextView timeTextView;
     private ActionBarMenuItem playbackSpeedButton;
     private SpeedIconDrawable speedIcon;
@@ -684,11 +686,50 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         seekBarView.setReportChanges(true);
         playerLayout.addView(seekBarView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 38 + 6, Gravity.TOP | Gravity.LEFT, 5, 67, 5, 0));
 
+        if (xyz.nextalone.nagram.NaConfig.INSTANCE.getWavySeekBar().Bool()) {
+            wavySeekBar = new com.exteragram.messenger.player.ui.WavySeekBar(context) {
+                @Override
+                public boolean onTouchEvent(MotionEvent event) {
+                    return rewindingState == 0 && super.onTouchEvent(event);
+                }
+            };
+            wavySeekBar.setDelegate(new com.exteragram.messenger.player.ui.WavySeekBar.Delegate() {
+                @Override
+                public void onSeek(float progress) {
+                    MessageObject messageObject = MediaController.getInstance().getPlayingMessageObject();
+                    if (messageObject != null) {
+                        MediaController.getInstance().seekToProgress(messageObject, progress);
+                        seekBarView.setProgress(progress, false);
+                        updateProgress(messageObject);
+                    }
+                }
+
+                @Override
+                public void onDragStateChanged(boolean dragging) {
+                    draggingSeekBar = dragging;
+                }
+
+                @Override
+                public CharSequence getTimeLabel(float progress) {
+                    MessageObject messageObject = MediaController.getInstance().getPlayingMessageObject();
+                    return messageObject == null ? null : AndroidUtilities.formatShortDuration((int) (messageObject.getDuration() * progress));
+                }
+            });
+            applyWaveColors();
+            seekBarView.setVisibility(View.GONE);
+            playerLayout.addView(wavySeekBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 38 + 6, Gravity.TOP | Gravity.LEFT, 13, 67, 13, 0));
+        }
+
         seekBarBufferSpring = new SpringAnimation(new FloatValueHolder(0))
                 .setSpring(new SpringForce()
                         .setStiffness(750f)
                         .setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCY))
-                .addUpdateListener((animation, value, velocity) -> seekBarView.setBufferedProgress(value / 1000f));
+                .addUpdateListener((animation, value, velocity) -> {
+                    seekBarView.setBufferedProgress(value / 1000f);
+                    if (wavySeekBar != null) {
+                        wavySeekBar.setBufferedProgress(value / 1000f);
+                    }
+                });
 
         progressView = new LineProgressView(context);
         progressView.setVisibility(View.INVISIBLE);
@@ -1002,7 +1043,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
 
             @Override
             public boolean onTouchEvent(MotionEvent event) {
-                if (seekBarView.isDragging() || rewindingState == 1) {
+                if (isSeekDragging() || rewindingState == 1) {
                     return false;
                 }
                 float x = event.getRawX();
@@ -1122,7 +1163,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
 
             @Override
             public boolean onTouchEvent(MotionEvent event) {
-                if (seekBarView.isDragging() || rewindingState == -1) {
+                if (isSeekDragging() || rewindingState == -1) {
                     return false;
                 }
                 float x = event.getRawX();
@@ -2300,8 +2341,8 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
     private void updateProgress(MessageObject messageObject, boolean animated) {
         if (seekBarView != null) {
             int newTime;
-            if (seekBarView.isDragging()) {
-                newTime = (int) (messageObject.getDuration() * seekBarView.getProgress());
+            if (isSeekDragging()) {
+                newTime = (int) (messageObject.getDuration() * (wavySeekBar != null ? wavySeekBar.getProgress() : seekBarView.getProgress()));
             } else {
                 boolean updateRewinding = rewindingProgress >= 0 && (rewindingState == -1 || (rewindingState == 1 && MediaController.getInstance().isMessagePaused()));
                 if (updateRewinding) {
@@ -2338,6 +2379,28 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 timeTextView.setText(AndroidUtilities.formatShortDuration(newTime));
             }
             seekBarView.updateTimestamps(messageObject, null);
+            if (wavySeekBar != null) {
+                wavySeekBar.setProgress(seekBarView.getProgress(), animated);
+                updateWavePlaying();
+            }
+        }
+    }
+
+    private void applyWaveColors() {
+        if (wavySeekBar != null) {
+            int accent = getThemedColor(Theme.key_player_progress);
+            wavySeekBar.setColors(accent, getThemedColor(Theme.key_player_progressBackground),
+                    getThemedColor(Theme.key_player_progressCachedBackground), accent, 0xFFFFFFFF);
+        }
+    }
+
+    private boolean isSeekDragging() {
+        return wavySeekBar != null ? wavySeekBar.isDragging() : seekBarView.isDragging();
+    }
+
+    private void updateWavePlaying() {
+        if (wavySeekBar != null) {
+            wavySeekBar.setPlaying(!MediaController.getInstance().isMessagePaused(), MediaController.getInstance().getPlaybackSpeed(true), true);
         }
     }
 
@@ -2359,12 +2422,18 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             Float progress = ImageLoader.getInstance().getFileProgress(fileName);
             progressView.setProgress(progress != null ? progress : 0, false);
             progressView.setVisibility(View.VISIBLE);
-            seekBarView.setVisibility(View.INVISIBLE);
+            seekBarView.setVisibility(wavySeekBar != null ? View.GONE : View.INVISIBLE);
+            if (wavySeekBar != null) {
+                wavySeekBar.setVisibility(View.INVISIBLE);
+            }
             playButton.setEnabled(false);
         } else {
             DownloadController.getInstance(currentAccount).removeLoadingFileObserver(this);
             progressView.setVisibility(View.INVISIBLE);
-            seekBarView.setVisibility(View.VISIBLE);
+            seekBarView.setVisibility(wavySeekBar != null ? View.GONE : View.VISIBLE);
+            if (wavySeekBar != null) {
+                wavySeekBar.setVisibility(View.VISIBLE);
+            }
             playButton.setEnabled(true);
         }
     }
@@ -2424,9 +2493,11 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
 
             if (MediaController.getInstance().isMessagePaused()) {
                 playPauseDrawable.setPause(false);
+                updateWavePlaying();
                 playButton.setContentDescription(LocaleController.getString(R.string.AccActionPlay));
             } else {
                 playPauseDrawable.setPause(true);
+                updateWavePlaying();
                 playButton.setContentDescription(LocaleController.getString(R.string.AccActionPause));
             }
             String title = messageObject.getMusicTitle();
@@ -3758,6 +3829,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         if (seekBarView != null) {
             seekBarView.setOuterColor(getThemedColor(Theme.key_player_progress));
         }
+        applyWaveColors();
         if (playbackSpeedButton != null) {
             final float currentPlaybackSpeed = MediaController.getInstance().getPlaybackSpeed(true);
             final int color = getThemedColor(!equals(currentPlaybackSpeed, 1.0f) ? Theme.key_featuredStickers_addButtonPressed : Theme.key_inappPlayerClose);

@@ -415,4 +415,5 @@
     <string name="CustomPillImportShares">Ещё передаёт</string>
     <string name="CustomPillImportAdd">Добавить</string>
     <string name="CustomPillImportAdded">Пилюля добавлена. Управление в настройках pill stack</string>
+    <string name="WavySeekBar">Волнистый ползунок в плеере</string>
 </resources>
