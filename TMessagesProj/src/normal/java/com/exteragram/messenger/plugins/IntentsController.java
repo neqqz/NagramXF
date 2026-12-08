@@ -24,6 +24,10 @@ public final class IntentsController {
         return PLACE_UNKNOWN;
     }
 
+    public static boolean handleViewIntent(Intent intent, BaseFragment fragment) {
+        return false;
+    }
+
     public static boolean dispatchFileOpen(int place, File file, String fileName, MessageObject message,
                                            Activity activity, BaseFragment parentFragment) {
         return false;

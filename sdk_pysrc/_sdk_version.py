@@ -8,9 +8,11 @@ Exposes the values the Java host (``PythonPluginsEngine``) reads:
 """
 from __future__ import annotations
 
+import traceback
+
 from _account_context import _call_account_hook
 
-__version__ = "1.4.9.1"
+__version__ = "1.4.9.7"
 __beta__ = False
 
 version_str = __version__
@@ -54,13 +56,47 @@ def _is_safe_mode_importer_entry(entry):
     return False
 
 
+def _set_elyx_state(state):
+    from java.lang import System
+    System.setProperty("elyx.state", state)
+
+
+def _report_elyx_failure(error):
+    details = traceback.format_exc()
+    print(details)
+    _set_elyx_state(f"failed, sdk {__version__}:\n{details}")
+    try:
+        from android.widget import Toast
+        from org.telegram.messenger import AndroidUtilities, ApplicationLoader, FileLog
+        from android_utils import R
+        FileLog.e("Elyx engine failed to start:\n" + details)
+        AndroidUtilities.runOnUIThread(R(lambda: Toast.makeText(
+            ApplicationLoader.applicationContext, f"Elyx: {error}", Toast.LENGTH_LONG).show()))
+    except Exception:
+        traceback.print_exc()
+
+
 def __start__():
     """Return a truthy value to mark the SDK as initialized."""
+    try:
+        import sys
+        _set_elyx_state(f"starting, sdk {__version__}")
+        import elyxcore
+        sys.modules.setdefault("elyx", elyxcore)
+        elyxcore._setup()
+        _set_elyx_state(f"setup done, sdk {__version__}")
+    except Exception as e:
+        # A broken Elyx engine must not take .plugin support down with it.
+        _report_elyx_failure(e)
     return True
 
 
 def __stop__():
-    pass
+    try:
+        import elyxcore
+        elyxcore._stop()
+    except Exception:
+        traceback.print_exc()
 
 
 def _reset_state():

@@ -2691,6 +2691,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                         Toast.makeText(this, LocaleController.getString(R.string.UnsupportedContent), Toast.LENGTH_SHORT).show();
                     }
                 } else if (Intent.ACTION_VIEW.equals(intent.getAction())) {
+                    if (IntentsController.handleViewIntent(intent, getSafeLastFragment())) {
+                        return true;
+                    }
                     Uri data = intent.getData();
 
                     final LinkManager linkManager = new LinkManager(this, intentAccount[0], progress, openedTelegram);

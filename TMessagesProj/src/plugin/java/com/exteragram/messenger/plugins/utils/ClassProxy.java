@@ -369,7 +369,10 @@ public class ClassProxy {
 
         for (Map.Entry<String, Method> entry : methodsToOverride.entrySet()) {
             Method method = entry.getValue();
-            generateProxyMethod(dexMaker, generatedType, method, callbackField, true);
+            // invoke-super has no target for abstract or interface methods.
+            if (!Modifier.isAbstract(method.getModifiers()) && !method.getDeclaringClass().isInterface()) {
+                generateProxyMethod(dexMaker, generatedType, method, callbackField, true);
+            }
             ProxyMethodSpec override = mvelOverrides.get(entry.getKey());
             if (override != null && override.isMvel()) {
                 generateMvelMethod(dexMaker, generatedType, method.getName(), method.getReturnType(), method.getParameterTypes(),

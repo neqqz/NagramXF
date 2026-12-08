@@ -13914,8 +13914,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     videoRadialProgress.setColorKeys(Theme.key_chat_mediaLoaderPhoto, Theme.key_chat_mediaLoaderPhotoSelected, Theme.key_chat_mediaLoaderPhotoIcon, Theme.key_chat_mediaLoaderPhotoIconSelected);
                     videoRadialProgress.setProgressColor(getThemedColor(Theme.key_chat_mediaProgress));
 
-                    if (buttonState == -1 && radialProgress.getIcon() != MediaActionDrawable.ICON_NONE) {
-                        radialProgress.setIcon(MediaActionDrawable.ICON_NONE, true, true);
+                    final int icon = radialProgress.getIcon();
+                    if (buttonState == -1 && icon != MediaActionDrawable.ICON_NONE) {
+                        radialProgress.setIcon(MediaActionDrawable.ICON_NONE, true, icon != MediaActionDrawable.ICON_PLUGIN);
                     }
                 }
             } else {
@@ -15024,7 +15025,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (lowerCase.endsWith(".icons")) {
             return MediaActionDrawable.ICON_STICKERS;
         }
-        if (lowerCase.endsWith(".plugin")) {
+        if (PluginsController.isPluginFileName(lowerCase) || PluginsController.isPlugin(currentMessageObject)) {
             return MediaActionDrawable.ICON_PLUGIN;
         }
         int fileIconId = PluginsController.getFileIconId(documentName);
@@ -15553,12 +15554,17 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         }
                     }
                     videoRadialProgress.setIcon(MediaActionDrawable.ICON_NONE, ifSame, animatingDrawVideoImageButton != 0);
-                    radialProgress.setIcon(getIconForCurrentState(), ifSame, animated);
+                    final int icon = getIconForCurrentState();
+                    radialProgress.setIcon(icon, ifSame, animated && icon != MediaActionDrawable.ICON_PLUGIN
+                            && radialProgress.getIcon() != MediaActionDrawable.ICON_PLUGIN);
                     if (!fromSet && photoNotSet) {
                         setMessageObject(currentMessageObject, currentMessagesGroup, pinnedBottom, pinnedTop, firstInChat);
                     }
                     invalidate();
                 } else {
+                    if (fromSet && radialProgress.getIcon() == MediaActionDrawable.ICON_PLUGIN) {
+                        animated = false;
+                    }
                     drawVideoSize = documentAttachType == DOCUMENT_ATTACH_TYPE_VIDEO || documentAttachType == DOCUMENT_ATTACH_TYPE_GIF;
                     if ((documentAttachType == DOCUMENT_ATTACH_TYPE_VIDEO || documentAttachType == DOCUMENT_ATTACH_TYPE_GIF || documentAttachType == DOCUMENT_ATTACH_TYPE_ROUND) && canStreamVideo && !drawVideoImageButton && animated) {
                         if (animatingDrawVideoImageButton != 2 && animatingDrawVideoImageButtonProgress < 1.0f) {

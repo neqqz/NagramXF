@@ -6,7 +6,7 @@ or the selected UI account, in that order.
 """
 from __future__ import annotations
 
-from java import dynamic_proxy, jarray, jclass
+from java import dynamic_proxy, jarray, jbyte, jclass
 
 from _account_context import _set_hook_account, _wrap_with_current_account, account_scope, get_hook_account
 from android_utils import R, log
@@ -244,7 +244,7 @@ def _prepare_document(file_path):
         document = TLRPC.TL_document()
         document.id = 0
         document.access_hash = 0
-        document.file_reference = jarray("byte", [])
+        document.file_reference = jarray(jbyte)([])
         document.date = int(get_connections_manager().getCurrentTime())
         document.mime_type = _document_mime_type(extension)
         document.size = size

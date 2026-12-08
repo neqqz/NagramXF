@@ -1,50 +1,51 @@
-"""elyxcore.settings — SettingsController.
+# This is the source code of the exteraGram plugins SDK.
+#
+# We do not and cannot prevent the use of our code,
+# but be respectful and credit the original author.
+#
+# Copyright @exteraGram, 2022-2026
+#
+# Licensed under the GNU GPL v. 3 or later, with the additional terms
+# in ADDITIONAL_TERMS.md at the root of the repository.
 
-A thin dict-like facade over ``plugin_settings`` keyed by a plugin id.
-"""
-from __future__ import annotations
+############### Settings PART ################
 
 import plugin_settings
+from com.exteragram.messenger.plugins import PluginsController  # noqa
 
 
 class SettingsController:
-    def __init__(self, plugin_id):
+    def __init__(self, plugin_id: str):
         self.plugin_id = plugin_id
 
     def get_settings(self):
         return plugin_settings.get_all_settings(self.plugin_id)
 
-    def get_setting(self, key, default=None):
+    def get_setting(self, key: str, default=None):
         return plugin_settings.get_setting(self.plugin_id, key, default)
 
-    def get(self, key, default=None):
+    def get(self, key: str, default=None):
         return self.get_setting(key, default)
 
-    def set_setting(self, key, value, reload_settings=False):
+    def set_setting(self, key: str, value, reload_settings=False):
         plugin_settings.set_setting(self.plugin_id, key, value)
+
         if reload_settings:
-            self._reload()
-        return True
+            PluginsController.getInstance().loadPluginSettings(self.plugin_id)
 
-    def set(self, key, value, reload_settings=False):
-        return self.set_setting(key, value, reload_settings)
+    def set(self, key: str, value, reload_settings=False):
+        self.set_setting(key, value, reload_settings)
 
-    def __getitem__(self, item):
-        return self.get_setting(item, None)
+    def __getitem__(self, item):  # settings["key"]
+        return self.get_setting(item)
 
-    def __setitem__(self, key, value):
-        self.set_setting(key, value, False)
+    def __setitem__(self, key, value):  # settings["key"] = value
+        self.set_setting(key, value)
 
     def clear_settings(self):
-        return plugin_settings.clear_settings(self.plugin_id)
+        plugin_settings.clear_settings(self.plugin_id)
 
-    def __call__(self, key, default=None):
+    def __call__(self, key, default=None):  # settings("key") | settings("key", default_value)
         return self.get_setting(key, default)
 
-    def _reload(self):
-        try:
-            from java import jclass
-            PluginsController = jclass("com.exteragram.messenger.plugins.PluginsController")
-            PluginsController.getInstance().loadPluginSettings(self.plugin_id)
-        except Exception:
-            pass
+############### END Settings PART ################

@@ -30,17 +30,12 @@ ClassProxy = jclass("com.exteragram.messenger.plugins.utils.ClassProxy")
 Utilities = jclass("org.telegram.messenger.Utilities")
 
 # ---- primitive Java type objects (for ClassProxy.ProxyMethodSpec) ----
-_PRIMITIVE_CLASS = {
-    "void": None,
-    "boolean": jboolean,
-    "byte": jbyte,
-    "char": jchar,
-    "short": jshort,
-    "int": jint,
-    "long": jlong,
-    "float": jfloat,
-    "double": jdouble,
-}
+# jint and friends are value wrappers; signatures need the primitive java.lang.Class.
+_PRIMITIVE_CLASS = {"void": None, **{
+    name: jclass("java.lang." + box).TYPE for name, box in (
+        ("boolean", "Boolean"), ("byte", "Byte"), ("char", "Character"), ("short", "Short"),
+        ("int", "Integer"), ("long", "Long"), ("float", "Float"), ("double", "Double"))
+}}
 
 _MODIFIER_PUBLIC = 0x1
 
@@ -85,6 +80,8 @@ def _type_display_name(type_spec: Any) -> str:
     if isinstance(type_spec, str):
         return type_spec.strip()
     try:
+        if isinstance(type_spec, type):  # jclass proxy: overloads are told apart by this name
+            return str(type_spec.getClass().getName())
         return str(type_spec.getName())
     except Exception:
         return str(type_spec)
@@ -92,13 +89,7 @@ def _type_display_name(type_spec: Any) -> str:
 
 def _to_java_class_array(class_objects: List[Any]):
     """Build a Java Class[] array from resolved class objects."""
-    if not class_objects:
-        return jarray(jclass("java.lang.Class"), [])
-    return jarray(jclass("java.lang.Class"), list(class_objects))
-
-
-def _to_java_string_list(values: List[str]):
-    return jarray(jclass("java.lang.String"), list(values)) if values else jarray(jclass("java.lang.String"), [])
+    return jarray(jclass("java.lang.Class"))(list(class_objects))
 
 
 def _to_java_object_list(values):
@@ -503,10 +494,11 @@ class _ClassMeta:
     # ---- peer registry ----
 
     def get_peer(self, java_instance: Any) -> Any:
-        return self._peers.get(id(java_instance))
+        # Every callback may hand over a new wrapper, so key on the Java object itself.
+        return self._peers.get(jclass("java.lang.System").identityHashCode(java_instance))
 
     def register_peer(self, java_instance: Any, peer: Any):
-        self._peers[id(java_instance)] = peer
+        self._peers[jclass("java.lang.System").identityHashCode(java_instance)] = peer
 
     def _peer_for(self, cls: type, java_instance: Any) -> Any:
         peer = self.get_peer(java_instance)
@@ -640,7 +632,7 @@ class _ClassMeta:
                 decl.override,
                 "mvel",
                 decl.code,
-                _to_java_string_list(decl.argument_names),
+                _to_java_object_list(decl.argument_names),
             ))
 
         # field specs
@@ -652,7 +644,8 @@ class _ClassMeta:
             accessor_specs = [ClassProxy.FieldMethodSpec(a.name, a.modifiers, a.getter)
                               for a in fdecl.accessors]
             if accessor_specs:
-                field_specs.append(ClassProxy.FieldSpec(fdecl.field_name, field_cls, fdecl.modifiers, accessor_specs))
+                field_specs.append(ClassProxy.FieldSpec(fdecl.field_name, field_cls, fdecl.modifiers,
+                                                        _to_java_object_list(accessor_specs)))
             else:
                 field_specs.append(ClassProxy.FieldSpec(fdecl.field_name, field_cls, fdecl.modifiers))
 
@@ -661,7 +654,9 @@ class _ClassMeta:
         if self.class_builders:
             dex_maker_hook = _DexMakerHookProxy(self.class_builders)
 
-        interfaces = self.interfaces or None
+        # Chaquopy turns Python lists into arrays only, never java.util.List.
+        interfaces = (jclass("java.util.Arrays").asList(_to_java_class_array(self.interfaces))
+                      if self.interfaces else None)
         name_suffix = self.custom_name or None
 
         generated = ClassProxy.createProxyClass(
@@ -671,8 +666,8 @@ class _ClassMeta:
             interfaces,
             _to_java_object_list(self.methods),
             _to_java_object_list(self.constructors),
-            method_specs if method_specs else None,
-            field_specs if field_specs else None,
+            _to_java_object_list(method_specs),
+            _to_java_object_list(field_specs),
             name_suffix,
         )
         self.generated = generated
@@ -768,9 +763,9 @@ def _normalize_pre_constructor_result(result: Any, arg_count: int):
     if result is None:
         return None
     if isinstance(result, (list, tuple)):
-        return jarray(jclass("java.lang.Object"), list(result))
+        return jarray(jclass("java.lang.Object"))(list(result))
     if arg_count == 1:
-        return jarray(jclass("java.lang.Object"), [result])
+        return jarray(jclass("java.lang.Object"))([result])
     return None
 
 
@@ -969,7 +964,8 @@ class Base:
         pass
 
     def __init__(self, *args, **kwargs):
-        self._jc_java = None
+        # new_instance binds the Java object before __init__ runs, so keep it.
+        self.__dict__.setdefault("_jc_java", None)
 
 
 # ---------------------------------------------------------------------------
@@ -1113,3 +1109,8 @@ class PyObj:
 
     def __call__(self, *args, **kwargs):
         return self.value
+
+
+def release_plugin(plugin_id=None):
+    # shortcut: proxies are left to the GC, port jrelease tracking if elyx reloads leak.
+    return 0

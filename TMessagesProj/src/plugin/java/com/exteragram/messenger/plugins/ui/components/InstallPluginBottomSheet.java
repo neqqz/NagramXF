@@ -153,7 +153,11 @@ public class InstallPluginBottomSheet extends BottomSheetWithRecyclerListView {
         content.setClipToPadding(false);
         root.addView(content, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
-        if (validationResult.plugin.getPack() != null && validationResult.plugin.getIndex() >= 0) {
+        if (params.iconDrawable != null) {
+            ImageView imageView = new ImageView(activity);
+            imageView.setImageDrawable(params.iconDrawable);
+            content.addView(imageView, LayoutHelper.createLinear(78, 78, Gravity.CENTER_HORIZONTAL, 0, 28, 0, 0));
+        } else if (validationResult.plugin.getPack() != null && validationResult.plugin.getIndex() >= 0) {
             BackupImageView imageView = new BackupImageView(activity);
             imageView.setRoundRadius(AndroidUtilities.dp(12));
             imageView.getImageReceiver().setAutoRepeat(1);
@@ -248,6 +252,25 @@ public class InstallPluginBottomSheet extends BottomSheetWithRecyclerListView {
             rows.add(requirementsRow);
         }
 
+        if (params.requiredPlugins != null) {
+            for (Object item : params.requiredPlugins) {
+                final RequiredPluginInfo info = (RequiredPluginInfo) item;
+                String text = (info.state == RequiredPluginInfo.STATE_SATISFIED ? "✓ " : "✗ ")
+                        + (info.name != null ? info.name : info.id)
+                        + (info.requiredVersion != null ? " " + info.requiredVersion : "");
+                addExtraRow(activity, text, info.state == RequiredPluginInfo.STATE_SATISFIED || TextUtils.isEmpty(info.downloadUrl) ? null
+                        : v -> {
+                            dismiss();
+                            org.telegram.messenger.browser.Browser.openUrl(activity, info.downloadUrl);
+                        });
+            }
+        }
+        if (params.bundledPackages != null) {
+            for (Object name : params.bundledPackages) {
+                addExtraRow(activity, "📦 " + name, null);
+            }
+        }
+
         LinearLayout footer = new LinearLayout(activity);
         footer.setOrientation(LinearLayout.VERTICAL);
         ThemeBind.backgroundColor(footer, Theme.key_windowBackgroundGray, resourcesProvider);
@@ -260,14 +283,19 @@ public class InstallPluginBottomSheet extends BottomSheetWithRecyclerListView {
             }
         });
         installButton.setText(LocaleController.getString(updating ? R.string.UpdatePlugin : R.string.InstallPlugin), false);
+        if (params.blockedTitle != null) {
+            installButton.setText(params.blockedTitle, false);
+            installButton.setSubText(params.blockedSubtitle, false);
+            installButton.setEnabled(false);
+        }
         installButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (installButton.isLoading()) {
+                if (installButton.isLoading() || params.blockedTitle != null) {
                     return;
                 }
-                PluginsController.PluginsEngine engine = PluginsController.engines.get(PluginsConstants.PYTHON);
-                if (!(engine instanceof PythonPluginsEngine)) {
+                PluginsController.PluginsEngine engine = PluginsController.engines.get(validationResult.plugin.getEngine());
+                if (engine == null) {
                     return;
                 }
                 final boolean enableOnSuccess = enableAfterInstallation;
@@ -284,7 +312,7 @@ public class InstallPluginBottomSheet extends BottomSheetWithRecyclerListView {
                 setAllowNestedScroll(false);
                 setCanDismissWithTouchOutside(false);
                 progressDialog.show();
-                ((PythonPluginsEngine) engine).loadPluginFromFile(params.filePath, validationResult.plugin, new com.exteragram.messenger.plugins.pip.PipController.InstallerDelegate() {
+                final com.exteragram.messenger.plugins.pip.PipController.InstallerDelegate delegate = new com.exteragram.messenger.plugins.pip.PipController.InstallerDelegate() {
                     @Override
                     public boolean isCancelled() {
                         return cancelled.get();
@@ -299,7 +327,8 @@ public class InstallPluginBottomSheet extends BottomSheetWithRecyclerListView {
                             }
                         });
                     }
-                }, enableOnSuccess, new Utilities.Callback<String>() {
+                };
+                final Utilities.Callback<String> onDone = new Utilities.Callback<String>() {
                     @Override
                     public void run(final String error) {
                         AndroidUtilities.runOnUIThread(new Runnable() {
@@ -365,7 +394,12 @@ public class InstallPluginBottomSheet extends BottomSheetWithRecyclerListView {
                             }
                         });
                     }
-                });
+                };
+                if (engine instanceof PythonPluginsEngine) {
+                    ((PythonPluginsEngine) engine).loadPluginFromFile(params.filePath, validationResult.plugin, delegate, enableOnSuccess, onDone);
+                } else {
+                    engine.loadPluginFromFile(params.filePath, validationResult.plugin, onDone, delegate);
+                }
             }
         });
         footer.addView(installButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 12, 12, 12, 12));
@@ -689,13 +723,36 @@ public class InstallPluginBottomSheet extends BottomSheetWithRecyclerListView {
         }
     }
 
+    private void addExtraRow(android.content.Context context, String text, View.OnClickListener onClick) {
+        TextView view = new TextView(context);
+        view.setText(text);
+        view.setTextSize(1, 14);
+        view.setTextColor(Theme.getColor(onClick != null ? Theme.key_dialogTextLink : Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+        view.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(8), AndroidUtilities.dp(24), 0);
+        view.setOnClickListener(onClick);
+        view.setClickable(onClick != null);
+        rows.add(view);
+    }
+
     public static class PluginInstallParams {
         public final String filePath;
         public final boolean trusted;
+        public final MessageObject messageObject;
+        // Set by the Elyx engine. shortcut: icon, bundled packages and the required list are not drawn yet.
+        public android.graphics.drawable.Drawable iconDrawable;
+        public java.util.List<?> requiredPlugins;
+        public java.util.List<?> bundledPackages;
+        public CharSequence blockedTitle;
+        public CharSequence blockedSubtitle;
 
         public PluginInstallParams(String filePath, boolean trusted) {
+            this(filePath, trusted, null);
+        }
+
+        public PluginInstallParams(String filePath, boolean trusted, MessageObject messageObject) {
             this.filePath = filePath;
             this.trusted = trusted;
+            this.messageObject = messageObject;
         }
 
         public static PluginInstallParams of(MessageObject messageObject) {
@@ -713,7 +770,7 @@ public class InstallPluginBottomSheet extends BottomSheetWithRecyclerListView {
                 long sourceId = -messageObject.getDialogId();
                 trusted = BadgesController.INSTANCE.isTrusted(sourceId);
             }
-            return new PluginInstallParams(MessageHelper.getPathToMessage(messageObject), trusted);
+            return new PluginInstallParams(MessageHelper.getPathToMessage(messageObject), trusted, messageObject);
         }
     }
 }

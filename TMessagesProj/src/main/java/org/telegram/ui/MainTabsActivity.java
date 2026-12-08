@@ -140,7 +140,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private ArrayList<MainTabsConfigManager.TabState> configuredTabs = new ArrayList<>();
     private boolean lastBottomBarHidden = isBottomBarHidden();
     private boolean lastFeedTabEnabled = MainTabsConfigManager.isFeedTabEnabled();
-    private boolean lastUseOfficialNews = MainTabsConfigManager.isOfficialNewsTabEnabled();
+    private boolean lastUseOfficialNews = MainTabsConfigManager.isOfficialNewsTabEnabled(currentAccount);
 
     public MainTabsActivity() {
         super();
@@ -322,12 +322,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     private void checkFeedTabUnread(boolean animated) {
-        if (!MainTabsConfigManager.isFeedTabEnabled() || MainTabsConfigManager.isOfficialNewsTabEnabled()) {
+        if (!MainTabsConfigManager.isFeedTabEnabled() || MainTabsConfigManager.isOfficialNewsTabEnabled(currentAccount)) {
             return;
         }
         int feedTabIndex = getTabIndex(MainTabsConfigManager.TabType.CONTACTS);
         if (tabsView != null && tabs != null && feedTabIndex >= 0 && feedTabIndex < tabs.length && tabs[feedTabIndex] != null) {
-            int unread = FeedController.getInstance(currentAccount).getUnreadCount();
+            int unread = ExteraConfig.getShowFeedUnreadCounter() ? FeedController.getInstance(currentAccount).getUnreadCount() : 0;
             if (unread > 0) {
                 tabs[feedTabIndex].setCounter(LocaleController.formatNumber(unread, ','), false, animated);
             } else {
@@ -772,7 +772,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private BaseFragment createFragmentForTab(MainTabsConfigManager.TabType tabType) {
         switch (tabType) {
             case CONTACTS: {
-                if (MainTabsConfigManager.isOfficialNewsTabEnabled()) {
+                if (MainTabsConfigManager.isOfficialNewsTabEnabled(currentAccount)) {
                     return new NewsActivity();
                 }
                 Bundle args = new Bundle();
@@ -939,7 +939,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             lastFeedTabEnabled = feedTabEnabled;
             layoutChanged = true;
         }
-        boolean useOfficialNews = MainTabsConfigManager.isOfficialNewsTabEnabled();
+        boolean useOfficialNews = MainTabsConfigManager.isOfficialNewsTabEnabled(currentAccount);
         if (lastUseOfficialNews != useOfficialNews) {
             lastUseOfficialNews = useOfficialNews;
             layoutChanged = true;
@@ -973,7 +973,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             final MainTabsConfigManager.TabType type = configuredTabs.get(index).type;
             final int position = index;
 
-            GlassTabView tabView = MainTabsConfigManager.createTabView(getContext(), resourceProvider, currentAccount, type, false);
+            GlassTabView tabView = MainTabsConfigManager.createTabView(getContext(), resourceProvider, currentAccount, type);
             tabsView.addTabToIgnoreClick(tabView);
             tabView.setOnClickListener(v -> {
                 if (viewPager.isManualScrolling() || viewPager.isTouch()) {
@@ -1134,7 +1134,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.notificationsCountUpdated || id == NotificationCenter.updateInterfaces) {
-            checkUnreadCount(fragmentView != null && fragmentView.isAttachedToWindow());
+            boolean animated = fragmentView != null && fragmentView.isAttachedToWindow();
+            checkUnreadCount(animated);
+            if (id == NotificationCenter.updateInterfaces) {
+                checkFeedTabUnread(animated);
+            }
         } else if (id == NotificationCenter.appUpdateLoading) {
             if (updateLayout != null) {
                 updateLayout.updateFileProgress(null);
@@ -1181,6 +1185,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             checkFeedTabUnread();
         } else if (id == NotificationCenter.feedTabVisibleToggled) {
             rebuildTabs();
+        } else if (id == NotificationCenter.appConfigUpdated || id == NotificationCenter.currentUserPremiumStatusChanged) {
+            if (lastUseOfficialNews != MainTabsConfigManager.isOfficialNewsTabEnabled(currentAccount)) {
+                rebuildTabs();
+            }
         }
     }
 
@@ -1200,6 +1208,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             .add(NotificationCenter.didReceiveNewMessages)
             .add(NotificationCenter.feedNeedReload)
             .add(NotificationCenter.feedTabVisibleToggled)
+            .add(NotificationCenter.appConfigUpdated)
+            .add(NotificationCenter.currentUserPremiumStatusChanged)
             .add(NotificationCenter.callTabsVisibleToggled)
             .addGlobal(NotificationCenter.appUpdateAvailable)
             .addGlobal(NotificationCenter.appUpdateLoading)
@@ -1525,15 +1535,17 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     /** Long-press menu of the feed/news tab: switch between custom Feed and official News, hide tab, mark all read, open settings. */
     public boolean openFeedSelector(View anchor) {
         if (getContext() == null || getParentActivity() == null) return false;
-        final boolean officialNews = MainTabsConfigManager.isOfficialNewsTabEnabled();
+        final boolean officialNews = MainTabsConfigManager.isOfficialNewsTabEnabled(currentAccount);
         final ItemOptions o = ItemOptions.makeOptions(this, anchor);
-        o.add(R.drawable.msg_channel, getString(officialNews ? R.string.FeedSwitchToCustom : R.string.FeedSwitchToOfficialNews), () -> {
-            ExteraConfig.setUseOfficialNews(!officialNews);
-            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.feedTabVisibleToggled);
-        });
+        if (MainTabsConfigManager.isOfficialNewsAvailable(currentAccount)) {
+            o.add(R.drawable.msg_channel, getString(officialNews ? R.string.FeedSwitchToCustom : R.string.FeedSwitchToOfficialNews), () -> {
+                ExteraConfig.setUseOfficialNews(!officialNews);
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.mainTabsLayoutChanged);
+            });
+        }
         o.add(R.drawable.msg_archive_hide, getString(R.string.HideFeedTab), () -> {
             ExteraConfig.setShowFeedTab(false);
-            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.feedTabVisibleToggled);
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.mainTabsLayoutChanged);
         });
         if (!officialNews) {
             o.add(R.drawable.msg_markread, getString(R.string.FeedMarkAllRead), () -> {

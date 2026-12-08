@@ -1,196 +1,177 @@
-"""elyxcore.utils — helpers (gen/gen2 dynamic-proxy callbacks, MVEL, images).
+# This is the source code of the exteraGram plugins SDK.
+#
+# We do not and cannot prevent the use of our code,
+# but be respectful and credit the original author.
+#
+# Copyright @exteraGram, 2022-2026
+#
+# Licensed under the GNU GPL v. 3 or later, with the additional terms
+# in ADDITIONAL_TERMS.md at the root of the repository.
 
-``gen``/``gen2`` build Chaquopy dynamic-proxy callback classes (Python callback
--> Java interface).
-"""
-from __future__ import annotations
+import functools
+import io
+import traceback
+from typing import Callable, Optional, Any, Union
 
-import java
+from PIL import Image
+from org.mvel2 import MVEL  # noqa
 
-# ---------------------------------------------------------------------------
-# Java callback generation (dynamic proxy)
-# ---------------------------------------------------------------------------
-
-def _make_proxy_base(java_class):
-    """Return a base class for a dynamic proxy of `java_class`, or object."""
-    try:
-        from java import dynamic_proxy
-        base = dynamic_proxy(java_class)
-        if isinstance(base, type):
-            return base
-    except Exception:
-        pass
-    return object
-
-
-_gen_cache = {}
+from java.lang import Class
+from client_utils import run_on_queue
+from java import dynamic_proxy  # noqa
+from android_utils import log as logcat
+from java.util import HashMap
 
 
-def gen(java_class, method_name, return_value=False, default_value=None):
-    """Creates and caches a proxy class for a one-method Java interface.
+_generated_classes: dict[tuple[str, str, bool, Any], type] = {}
 
-    The returned class is instantiated with a Python callback::
-
-        OnDismiss = gen(DialogInterface.OnDismissListener, "onDismiss")
-        dialog.setOnDismissListener(OnDismiss(lambda d: self.log("Dismissed")))
-
-    ``default_value`` is returned when the callback raises (return_value=True).
+def gen(java_class: Union[Class, type[Class]], method_name: str, return_value: bool = False, default_value=None):
     """
-    key = (id(java_class), method_name, bool(return_value), default_value)
-    cached = _gen_cache.get(key)
-    if cached is not None:
-        return cached
+    Generate class implements an interface
 
-    base = _make_proxy_base(java_class)
+    Args:
+        java_class: java-interface
+        method_name (str): name of method for override it
+        return_value (bool, default is False): return your result
+        default_value (optional, default is None): return default_value if your func raised exception
+    """
+    if default_value and not return_value:
+        raise ValueError("provide default_value only if return_value is True")
+    NewType = _generated_classes.get((java_class.getClass().toString(), method_name, return_value, default_value), None)
+    if NewType:
+        return NewType
+
+    def _run(instance, *java_args):
+        try:
+            value = instance._fn(*java_args, *instance._args, **instance._kwargs)  # noqa
+            if return_value:
+                return value
+        except Exception:  # noqa
+            logcat("[ERROR] [ElyxCore] " + traceback.format_exc())
+            if return_value:
+                return default_value
 
     def __init__(self, fn, *args, **kwargs):
-        if base is not object:
-            try:
-                super(type(self), self).__init__(*args, **kwargs)
-            except Exception:
-                pass
-        self._callback = fn
-        self._extra_args = args
+        self._fn = fn
+        self._args = args
+        self._kwargs = kwargs
+        super(type(self), self).__init__()
 
-    def _invoke(self, *args, **kwargs):
-        try:
-            result = self._callback(*(tuple(args) + self._extra_args), **kwargs)
-        except Exception:
-            import traceback
-            traceback.print_exc()
-            return default_value if return_value else None
-        if result is None and return_value:
-            return default_value
-        return result
-
-    proxy_cls = type("GeneratedCallback", (base,), {
-        "__init__": __init__,
-        method_name: _invoke,
-        "_callback": None,
-        "_extra_args": (),
+    NewType = type('GeneratedProxyClass_' + java_class.__name__, (dynamic_proxy(java_class),), {
+        '__init__': __init__,
+        method_name: _run,
     })
-    _gen_cache[key] = proxy_cls
-    return proxy_cls
+    _generated_classes[(java_class.getClass().toString(), method_name, return_value, default_value)] = NewType
+    return NewType
 
 
-def gen2(java_class, return_value=False, **methods):
-    """Creates a proxy for an interface with several methods.
-
-    ``methods`` maps Java method names to Python callables::
-
-        Listener = gen2(SomeJavaListener, onStart=log_start, onFinish=log_finish)
-        instance = Listener()
-    """
-    base = _make_proxy_base(java_class)
-
-    def __init__(self, **callbacks):
-        if base is not object:
+def gen2(java_class, return_value: bool = False, **methods):
+    def _run(method: Callable):
+        def _fn(instance, *java_args):
             try:
-                super(type(self), self).__init__()
-            except Exception:
-                pass
-        for name, fn in callbacks.items():
-            setattr(self, "_cb_" + name, fn)
+                value = method(*java_args, *instance._args, **instance._kwargs)  # noqa
+                if return_value:
+                    return value
+            except Exception:  # noqa
+                logcat("[ERROR] [ElyxCore]" + traceback.format_exc())
 
-    namespace = {"__init__": __init__}
-    for java_method, py_name in methods.items():
-        def _forward(self, *args, _py_name=py_name, **kwargs):
-            fn = getattr(self, "_cb_" + _py_name, None)
-            if fn is None:
-                return None
-            try:
-                result = fn(*args, **kwargs)
-            except Exception:
-                import traceback
-                traceback.print_exc()
-                return None
-            return result if return_value else None
-        namespace[java_method] = _forward
-    return type("GeneratedCallback2", (base,), namespace)
+        return _fn
 
+    def __init__(self, *args, **kwargs):
+        self._args = args
+        self._kwargs = kwargs
+        super(type(self), self).__init__()
 
-# ---------------------------------------------------------------------------
-# misc helpers
-# ---------------------------------------------------------------------------
-
-def hash_map(dict_):
-    """Convert a Python dict to a java.util.HashMap."""
-    HashMap = java.jclass("java.util.HashMap")
-    m = HashMap()
-    for k, v in (dict_ or {}).items():
-        m.put(k, v)
-    return m
-
-
-def safe_func(fn):
-    """Wrap `fn` so exceptions are logged instead of crashing the caller."""
-    def wrapper(*args, **kwargs):
-        try:
-            return fn(*args, **kwargs)
-        except Exception:
-            java.lang.System.err.printStackTrace() if hasattr(java, "lang") else None
-            import traceback
-            traceback.print_exc()
-            return None
-    return wrapper
-
-
-def safe_run_on_queue(fn):
-    """Run `fn` on the app main thread, swallowing errors."""
-    return safe_func(fn)
-
-
-def resize_image(image, width, height):
-    """Scale a bitmap-like `image` to (width, height)."""
-    Bitmap = java.jclass("android.graphics.Bitmap")
-    try:
-        return Bitmap.createScaledBitmap(image, width, height, True)
-    except Exception:
-        return image
-
-
-def mvel_execute(script, data, to_type=None, java_instance=None):
-    """Evaluate an MVEL expression against a Python dict or Java HashMap.
-
-    Compiles the expression through the app's MVEL engine and caches the
-    compiled form.  Falls back to a plain dict lookup when MVEL is unavailable.
-    """
-    try:
-        from java import jclass
-        MVEL = jclass("org.mvel2.MVEL")
-        if not isinstance(data, java_map_type()):
-            data = hash_map(data)
-        compiled_key = str(script)
-        if compiled_key not in _mvel_compiled:
-            _mvel_compiled[compiled_key] = MVEL.compileExpression(compiled_key)
-        compiled = _mvel_compiled[compiled_key]
-        if java_instance is not None:
-            result = MVEL.executeExpression(compiled, java_instance, data)
-        else:
-            result = MVEL.executeExpression(compiled, data)
-        if result is not None and to_type is not None:
-            try:
-                return to_type(result)
-            except Exception:
-                pass
-        return result
-    except Exception:
-        # fallback: plain dict lookup for the common key form
-        if isinstance(script, str) and isinstance(data, dict) and script in data:
-            return data[script]
-        return None
+    return type('GeneratedProxyClass_' + java_class.__name__, (dynamic_proxy(java_class),), {
+        '__init__': __init__,
+        **{
+            method_name: _run(method)
+            for method_name, method in methods.items()
+        },
+    })
 
 
 _mvel_compiled = {}
 
+def mvel_execute(script: str, data: Optional[dict | HashMap], to_type=None, java_instance=None):
+    """
+    Execute MVEL script
 
-def java_map_type():
-    from java import jclass
-    return jclass("java.util.Map")
+    Args:
+        script (str): MVEL script
+        data (dict | HashMap, optional): dictionary with keys and values for script
+        to_type (JavaClass, optional): convert result automatically to custom JavaClass
+        java_instance (optional): instance of java class for use `this` in script
+    """
+    compiled = _mvel_compiled.get(script, None)
+    if not compiled:
+        compiled = MVEL.compileExpression(script)
+        _mvel_compiled[script] = compiled
+
+    if isinstance(data, dict):
+        hashmap = HashMap()
+        for k, v in data.items():
+            hashmap.put(k, v)
+    elif isinstance(data, HashMap):
+        hashmap = data
+    else:
+        raise ValueError("data must be an instance of dict or java.util.HashMap")
+
+    args = []
+    if java_instance:
+        args.append(java_instance)
+    args.append(hashmap)
+    if to_type:
+        args.append(to_type)
+
+    return MVEL.executeExpression(compiled, *args)
 
 
 class LazyDict(dict):
-    """A dict whose items are also reachable as attributes."""
+    def __setattr__(self, key, value):
+        self.__setitem__(key, value)
 
     def __getattr__(self, item):
-        return self[item]
+        return self.__getitem__(item)
+
+
+def safe_run_on_queue(fn):
+    def _fn():
+        try:
+            fn()
+        except Exception:  # noqa
+            logcat("[ERROR] [Elyx:RunOnQueue] " + traceback.format_exc())
+
+    run_on_queue(_fn)
+
+
+def safe_func(fn):
+    # The class bridge takes the Java method name from the function, so keep it.
+    @functools.wraps(fn)
+    def _fn(*args, **kwargs):
+        try:
+            # stack = " | ".join([ff.filename + ":" + str(ff.lineno) + " in " + ff.function for ff in inspect.stack()])
+            # logcat(f"[INFO] [Elyx:SafeFunc] {fn.__name__}({args=}, {kwargs=}) called {stack}")
+            result = fn(*args, **kwargs)
+            # logcat(f"[INFO] [Elyx:SafeFunc] {fn.__name__}({args=}, {kwargs=}) returned {result} successfully")
+            return result
+        except Exception:  # noqa
+            logcat(f"[ERROR] [Elyx:SafeFunc] {fn.__name__}({args=}, {kwargs=}) failed" + traceback.format_exc())
+
+    return _fn
+
+
+def hash_map(dict_):
+    hash_map_ = HashMap()
+    for k, v in dict_.items():
+        hash_map_.put(k, v)
+    return hash_map_
+
+
+def resize_image(image: bytes, width: int, height: int) -> bytes:
+    img = Image.open(io.BytesIO(image))
+    resized_image = img.resize((width, height), Image.Resampling.LANCZOS)
+
+    output = io.BytesIO()
+    resized_image.save(output, format="PNG")
+    return output.getvalue()

@@ -137,6 +137,10 @@ public class PluginsController implements PluginsHooks {
         return initialized;
     }
 
+    public boolean isInitialized() {
+        return initialized;
+    }
+
     private final Runnable updateNotificationRunnable = () -> {
         NotificationCenter.getGlobalInstance().postNotificationNameOnUIThread(NotificationCenter.pluginsUpdated);
         NotificationCenter.getGlobalInstance().postNotificationNameOnUIThread(NotificationCenter.pluginMenuItemsUpdated);
@@ -184,6 +188,8 @@ public class PluginsController implements PluginsHooks {
         }
 
         List<SettingItem> loadPluginSettings(String pluginId);
+
+        void loadPluginFromFile(String filePath, Plugin plugin, Utilities.Callback<String> callback, com.exteragram.messenger.plugins.pip.PipController.InstallerDelegate delegate);
 
         void openInExternalApp(String pluginId);
 
@@ -370,12 +376,41 @@ public class PluginsController implements PluginsHooks {
         return null;
     }
 
+    public static String getPluginExtension(String fileName) {
+        if (TextUtils.isEmpty(fileName)) {
+            return null;
+        }
+        String lowerCase = fileName.toLowerCase(java.util.Locale.ROOT);
+        if (lowerCase.endsWith(".elyx.zip")) {
+            return ".elyx.zip";
+        }
+        if (lowerCase.endsWith(".eaf.zip")) {
+            return ".eaf.zip";
+        }
+        if (lowerCase.endsWith(".elyx")) {
+            return ".elyx";
+        }
+        if (lowerCase.endsWith(".eaf")) {
+            return ".eaf";
+        }
+        if (lowerCase.endsWith(PluginsConstants.PLUGINS_EXT)) {
+            return PluginsConstants.PLUGINS_EXT;
+        }
+        return null;
+    }
+
+    public static boolean isPluginFileName(String fileName) {
+        return getPluginExtension(fileName) != null;
+    }
+
     public static boolean isPlugin(MessageObject messageObject) {
         if (messageObject == null || messageObject.getDocumentName() == null || !isPluginEngineSupported()) {
             return false;
         }
         String path = MessageHelper.getPathToMessage(messageObject);
-        return !TextUtils.isEmpty(path) && isPlugin(new File(path));
+        // Claim known extensions even with no engine, so showInstallDialog can say why.
+        return !TextUtils.isEmpty(path) && (getPluginExtension(messageObject.getDocumentName()) != null
+                || isPlugin(new File(path), messageObject));
     }
 
     public static boolean isPlugin(File file) {
@@ -403,11 +438,15 @@ public class PluginsController implements PluginsHooks {
     }
 
     public static PluginsEngine getPluginEngine(File file) {
+        return getPluginEngine(file, null);
+    }
+
+    public static PluginsEngine getPluginEngine(File file, MessageObject messageObject) {
         if (file == null) {
             return null;
         }
         for (PluginsEngine engine : engines.values()) {
-            if (engine != null && engine.isPlugin(file)) {
+            if (engine != null && (messageObject != null ? engine.isPlugin(file, messageObject) : engine.isPlugin(file))) {
                 return engine;
             }
         }
@@ -866,13 +905,18 @@ public class PluginsController implements PluginsHooks {
                     .show();
             return;
         }
-        PluginsEngine engine = getPluginEngine(file);
+        PluginsEngine engine = getPluginEngine(file, params.messageObject);
         if (engine != null) {
             try {
                 engine.showInstallDialog(baseFragment, params);
             } catch (Throwable t) {
                 showInstallDialogError(baseFragment, file.getName(), t);
             }
+        } else {
+            // The SDK records how the Elyx start went, see _sdk_version.py.
+            showInstallDialogError(baseFragment, file.getName(), new IllegalStateException(
+                    "No engine accepts " + file.getName() + "; engines=" + engines.keySet()
+                            + "; elyx=" + System.getProperty("elyx.state", "never started")));
         }
     }
 

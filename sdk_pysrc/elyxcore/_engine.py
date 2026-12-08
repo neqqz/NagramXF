@@ -1,72 +1,85 @@
-"""elyxcore._engine — structured (Elyx) plugin engine lifecycle.
+# This is the source code of the exteraGram plugins SDK.
+#
+# We do not and cannot prevent the use of our code,
+# but be respectful and credit the original author.
+#
+# Copyright @exteraGram, 2022-2026
+#
+# Licensed under the GNU GPL v. 3 or later, with the additional terms
+# in ADDITIONAL_TERMS.md at the root of the repository.
 
-Initializes the plugin importer, the dev-server check and the ElyxEngine
-singleton.
-"""
 from __future__ import annotations
 
-from typing import Optional
+import traceback
 
-from traceback import format_exc
+from android_utils import log, run_on_ui_thread
+from com.exteragram.messenger.plugins import PluginsController
 
-from elyxcore._importer import setup_importer, stop_importer
+from elyxcore._dev_server import ElyxDevServer
+from elyxcore._importer import setup as setup_importer, stop as stop_importer
 from elyxcore._plugin_engine import ElyxEngine
 
-# SDK-version gating.
-_enabled = True
 
-
-def enable():
-    global _enabled
-    _enabled = True
-
-
-def disable():
-    global _enabled
-    _enabled = False
-
-
-def isenabled() -> bool:
-    return _enabled
-
-
+engine: ElyxEngine | None = None
 _registration_pending = False
-_inst: Optional[ElyxEngine] = None
 
 
-def _register_when_controller_is_ready(controller, *args, **kwargs):
-    """Called when PluginsController is initialized."""
-    global _registration_pending, _inst
-    try:
-        if not controller.isInitialized():
-            _registration_pending = True
-            return
-        controller.loadPluginSettings()
+def _register_when_controller_is_ready():
+    global _registration_pending
+
+    if engine is None:
         _registration_pending = False
-        eng = ElyxEngine()
-        eng.setup()
-        _inst = eng
+        return
+
+    controller = PluginsController.getInstance()
+    if not controller.isInitialized():
+        run_on_ui_thread(_register_when_controller_is_ready, 100)
+        return
+
+    PluginsController.getEngines().put(ElyxEngine.ID, engine.java)
+    _registration_pending = False
+
+    try:
+        for _pid, _inst in list(engine.plugins_instances.items()):
+            try:
+                if getattr(_inst, "enabled", False) and getattr(_inst, "error_message", None) is None:
+                    controller.loadPluginSettings(_pid)
+            except Exception:
+                pass
     except Exception:
-        format_exc()
+        pass
 
 
-def _setup(*args, **kwargs):
-    """Initialize the structured (Elyx) plugin engine."""
+def _setup():
+    global engine, _registration_pending
+
+    if engine is not None:
+        return
+
     setup_importer()
-    try:
-        engine = ElyxEngine()
-        engine.setup()
-    except Exception:
-        format_exc()
+
+    engine = ElyxEngine.new_instance()
+    engine.init(None, True)
+    engine.checkDevServer()
+
+    _registration_pending = True
+    run_on_ui_thread(_register_when_controller_is_ready)
 
 
-def _stop(*args, **kwargs):
-    """Shut down the structured plugin engine."""
-    global _inst
-    try:
-        if _inst is not None:
-            _inst.shutdown()
-            _inst = None
-    except Exception:
-        format_exc()
+def _stop():
+    global engine, _registration_pending
+
+    current = engine
+    engine = None
+    _registration_pending = False
+
+    PluginsController.getEngines().remove(ElyxEngine.ID)
+
+    if current is not None:
+        try:
+            current.shutdown(None)
+        except Exception:
+            log("[ElyxCore] Failed to stop engine:\n" + traceback.format_exc())
+
+    ElyxDevServer.teardown()
     stop_importer()

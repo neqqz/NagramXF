@@ -538,8 +538,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             } else if ((page == SEARCH || !state.refreshing && state.cacheLoaded) && (state.loading || !state.loaded)) {
                 items.add(UItem.asFlicker(-10, FlickerLoadingView.FEED_ITEM));
             } else if (state.error) {
-                if (state.emptyView == null) state.emptyView = page == SEARCH ? createEmptySearchView(context) : createEmptyFeedView(context, state.caughtUpMessage);
-                items.add(UItem.asFullscreenCustom(state.emptyView, 0, true));
+                items.add(UItem.asButton(RETRY, getString(R.string.Retry), getString(R.string.ErrorOccurred)));
             } else if (!state.loading && state.loaded && (items.isEmpty() || state.endReached && page != SEARCH)) {
                 if (state.emptyView == null) state.emptyView = page == SEARCH ? createEmptySearchView(context) : createEmptyFeedView(context, state.caughtUpMessage);
                 if (items.isEmpty()) {
@@ -991,6 +990,9 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 }
             } else if (!(response instanceof TL_feed.TL_feedMessagesNotModified)) {
                 state.error = true;
+                FileLog.d("News request failed: page=" + page + ", errorCode="
+                        + (error == null ? "none" : error.code) + ", response="
+                        + (response == null ? "none" : response.getClass().getSimpleName()));
             }
             if (!state.error) {
                 // Recommendations are fresh batches, not fixed-size history pages.
