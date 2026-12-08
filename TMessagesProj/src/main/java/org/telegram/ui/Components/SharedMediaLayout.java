@@ -7788,6 +7788,14 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                             PluginsController.getInstance().showInstallDialog(profileActivity, message);
                             return;
                         }
+                        if (message.getDocumentName().toLowerCase().endsWith(".icons")) {
+                            java.io.File pack = FileLoader.getInstance(profileActivity.getCurrentAccount()).getPathToMessage(message.messageOwner);
+                            if (!pack.exists() && message.messageOwner.attachPath != null) {
+                                pack = new java.io.File(message.messageOwner.attachPath);
+                            }
+                            tw.nekomimi.nekogram.ui.icons.IconPackStore.showInstallDialog(profileActivity.getParentActivity(), pack);
+                            return;
+                        }
                         if (message.canPreviewDocument()) {
                             PhotoViewer.getInstance().setParentActivity(profileActivity);
                             index = sharedMediaData[selectedMode].messages.indexOf(message);

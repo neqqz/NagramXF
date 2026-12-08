@@ -21,40 +21,42 @@ public class IconsResources extends Resources {
 
     @Override
     public Drawable getDrawable(int id) throws NotFoundException {
-        try {
-            return super.getDrawable(getConversion(id), null);
-        } catch (NotFoundException e) {
-            return super.getDrawable(id, null);
-        }
+        return getDrawable(id, null);
     }
 
     @Override
     public Drawable getDrawable(int id, @Nullable Theme theme) throws NotFoundException {
+        Drawable drawable;
         try {
-            return super.getDrawable(getConversion(id), theme);
+            drawable = super.getDrawable(getConversion(id), theme);
         } catch (NotFoundException e) {
-            return super.getDrawable(id, theme);
+            drawable = super.getDrawable(id, theme);
         }
+        return withPack(id, drawable);
     }
 
     @Nullable
     @Override
     public Drawable getDrawableForDensity(int id, int density, @Nullable Theme theme) {
+        Drawable drawable;
         try {
-            return super.getDrawableForDensity(getConversion(id), density, theme);
+            drawable = super.getDrawableForDensity(getConversion(id), density, theme);
         } catch (NotFoundException e) {
-            return super.getDrawableForDensity(id, density, theme);
+            drawable = super.getDrawableForDensity(id, density, theme);
         }
+        return withPack(id, drawable);
     }
 
     @Nullable
     @Override
     public Drawable getDrawableForDensity(int id, int density) throws NotFoundException {
-        try {
-            return super.getDrawableForDensity(getConversion(id), density, null);
-        } catch (NotFoundException e) {
-            return super.getDrawableForDensity(id, density, null);
-        }
+        return getDrawableForDensity(id, density, null);
+    }
+
+    /** A custom .icons pack wins over Solar/Remix; icons it lacks keep the base set. */
+    private Drawable withPack(int id, Drawable base) {
+        Drawable custom = IconPackStore.getDrawable(this, id, base);
+        return custom != null ? custom : base;
     }
 
     private int getConversion(int icon) {

@@ -325,4 +325,8 @@
     <string name="FeedOfficialNewsAccountUnavailable">This account has not been granted access.</string>
     <string name="FeedSwitchToOfficialNews">Switch to Telegram News</string>
     <string name="FeedSwitchToCustom">Switch to Custom Feed</string>
+    <string name="IconPacks">Icon packs</string>
+    <string name="IconPackInstallConfirm">Install this icon pack?</string>
+    <string name="IconPackInstall">Install</string>
+    <string name="IconPackRestart">restart the app to apply</string>
 </resources>

@@ -398,4 +398,8 @@
     <string name="FeedOfficialNewsAccountUnavailable">У этого аккаунта пока нет доступа.</string>
     <string name="FeedSwitchToOfficialNews">Переключить на официальные News</string>
     <string name="FeedSwitchToCustom">Переключить на свою ленту</string>
+    <string name="IconPacks">Паки иконок</string>
+    <string name="IconPackInstallConfirm">Установить этот пак иконок?</string>
+    <string name="IconPackInstall">Установить</string>
+    <string name="IconPackRestart">перезапустите приложение</string>
 </resources>
