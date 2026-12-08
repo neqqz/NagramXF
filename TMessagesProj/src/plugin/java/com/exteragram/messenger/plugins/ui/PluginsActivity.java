@@ -194,7 +194,15 @@ public class PluginsActivity extends BasePreferencesActivity implements Notifica
                     // The engine is picked by extension, so the temp copy has to keep it.
                     String name = String.valueOf(org.telegram.messenger.MediaController.getFileName(uri));
                     String ext = PluginsController.getPluginExtension(name);
-                    if (ext == null) {
+                    String lowerName = name.toLowerCase(java.util.Locale.ROOT);
+                    // Pills and icon packs are not plugins: keep them away from the .plugin fallback.
+                    boolean pill = lowerName.endsWith(".pill");
+                    boolean icons = lowerName.endsWith(".icons");
+                    if (pill) {
+                        ext = ".pill";
+                    } else if (icons) {
+                        ext = ".icons";
+                    } else if (ext == null) {
                         ext = PluginsConstants.PLUGINS_EXT;
                     }
                     File file = File.createTempFile("plugin_import_", ext, cacheDir);
@@ -210,7 +218,13 @@ public class PluginsActivity extends BasePreferencesActivity implements Notifica
                         }
                         outputStream.flush();
                     }
-                    PluginsController.getInstance().showInstallDialog(this, file.getAbsolutePath(), false);
+                    if (pill) {
+                        com.exteragram.messenger.pillstack.custom.CustomPillImport.show(getParentActivity(), file);
+                    } else if (icons) {
+                        tw.nekomimi.nekogram.ui.icons.IconPackStore.showInstallDialog(getParentActivity(), file);
+                    } else {
+                        PluginsController.getInstance().showInstallDialog(this, file.getAbsolutePath(), false);
+                    }
                 } catch (Throwable e) {
                     FileLog.e("Failed to import plugin from uri " + uri, e);
                     BulletinFactory.of(this)
