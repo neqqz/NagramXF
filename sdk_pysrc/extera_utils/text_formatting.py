@@ -8,6 +8,9 @@
 # Licensed under the GNU GPL v. 3 or later, with the additional terms
 # in ADDITIONAL_TERMS.md at the root of the repository.
 
+import _sdk_version
+_sdk_version.Z.c()
+
 import html
 import re
 from dataclasses import dataclass

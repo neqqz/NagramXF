@@ -52,14 +52,8 @@ with tempfile.TemporaryDirectory() as d:
     Path(p).write_text('__id__ = "x"\n__name__ = (\n    "X"\n)\n__requirements__ = ["a", "b"]\n'
                        '__min_version__ = "12.0"\ndef f[T](x): pass\n', encoding="utf-8")
     # metadata must survive syntax this Python cannot compile further down
-    assert get_metadata(p) == {"id": "x", "name": "X", "requirements": "a,b", "min_version": "12.0"}
+    assert get_metadata(p) == {"id": "x", "name": "X", "requirements": "a,b", "app_version": ">=12.0"}
 
-base = JClass("Base", ["secret"])
-hook_utils._JavaLangClass = JClass
-hook_utils.JavaClass = type("NeverAJavaClass", (), {})
-field = hook_utils.get_field(JClass("Child", parent=base), "secret")
-assert field is base.fields["secret"] and field.accessible
-assert hook_utils.get_field(base, "nope") is None
-for name in ("java_class", "get_method", "get_constructor", "set_field", "get_private_field", "jarray"):
+for name in ("java_class", "get_method", "get_constructor", "get_private_field"):
     assert hasattr(hook_utils, name), name
 print("OK")

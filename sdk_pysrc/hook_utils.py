@@ -1,136 +1,89 @@
-"""hook_utils — Java reflection helpers.
+# This is the source code of the exteraGram plugins SDK.
+#
+# We do not and cannot prevent the use of our code,
+# but be respectful and credit the original author.
+#
+# Copyright @exteraGram, 2022-2026
+#
+# Licensed under the GNU GPL v. 3 or later, with the additional terms
+# in ADDITIONAL_TERMS.md at the root of the repository.
 
-Pure-Java reflection wrappers used by plugins for Xposed-style access to
-non-public members.  Every function is defensive: any failure yields ``None``
-or ``False`` instead of raising.
-"""
-from __future__ import annotations
+import _sdk_version
+_sdk_version.Z.c()
 
-import traceback
 from typing import Any, Optional
+import traceback
 
-from java import jarray  # re-exported for plugins that import it from here
 from java import jclass
-from android_utils import log
 
+from android_utils import log
 
 JavaClass = type(jclass("java.lang.Object"))
 JavaObject = jclass("java.lang.Object")
 _JavaLangClass = jclass("java.lang.Class")
 
 
-def find_class(class_name):
-    """Return the Java class named *class_name*, or ``None`` if it is missing.
-
-    The result is the class object itself, so it can be used as a
-    ``dynamic_proxy`` base and reached for static members. ``java.lang.Class``
-    methods (``getDeclaredField`` and friends) are available through
-    ``getClass()``.
-    """
-    if not class_name:
+def find_class(class_name: str) -> Optional[JavaClass]:
+    if not isinstance(class_name, str):
         return None
     try:
-        import time
-        start = time.perf_counter()
-        cls = jclass(class_name)
-        elapsed = (time.perf_counter() - start) * 1000.0
-        if elapsed > 50.0:
-            log("find_class(%s) took %.1fms" % (class_name, elapsed))
-        return cls
-    except Exception:
+        return jclass(class_name)
+    except Exception as e:
+        log(f"Error finding class '{class_name}': {e}\n{traceback.format_exc()}")
         return None
 
 
-def _as_class_object(clazz):
-    """Return a ``java.lang.Class`` for a class object or a Class instance."""
-    if clazz is None:
+def get_private_field(obj: JavaObject, field_name: str) -> Optional[Any]:
+    if not isinstance(obj, JavaObject) or not isinstance(field_name, str):
         return None
+
     try:
-        if hasattr(clazz, "getDeclaredField"):
-            return clazz
-    except Exception:
-        pass
-    try:
-        return clazz.getClass()
-    except Exception:
-        return None
+        clazz = obj.getClass()
+        field = None
+        current_class = clazz
+        while current_class is not None:
+            try:
+                field = current_class.getDeclaredField(field_name)
+                break
+            except Exception:
+                current_class = current_class.getSuperclass()
 
-
-def _find_field(clazz, field_name):
-    """Walk the class hierarchy looking for a declared field."""
-    clazz = _as_class_object(clazz)
-    if clazz is None or not field_name:
-        return None
-    current = clazz
-    while current is not None:
-        try:
-            field = current.getDeclaredField(field_name)
-            if field is not None:
-                return field
-        except Exception:
-            pass
-        try:
-            current = current.getSuperclass()
-        except Exception:
-            current = None
-    return None
-
-
-def get_private_field(obj, field_name):
-    """Get a (possibly private) instance field value, searching the hierarchy."""
-    try:
-        if obj is None:
-            return None
-        field = _find_field(obj.getClass(), field_name)
         if field is None:
             return None
+
         field.setAccessible(True)
         return field.get(obj)
-    except Exception:
+    except Exception as e:
+        log(f"Error accessing field '{field_name}' on {obj}: {e}\n{traceback.format_exc()}")
         return None
 
 
-def set_private_field(obj, field_name, new_value):
-    """Set a (possibly private) instance field value. Returns success bool."""
+def set_private_field(obj: JavaObject, field_name: str, new_value: Any) -> bool:
+    if not isinstance(obj, JavaObject) or not isinstance(field_name, str):
+        return False
+
     try:
-        if obj is None:
-            return False
-        field = _find_field(obj.getClass(), field_name)
+        clazz = obj.getClass()
+        field = None
+        current_class = clazz
+        while current_class is not None:
+            try:
+                field = current_class.getDeclaredField(field_name)
+                break
+            except Exception:
+                current_class = current_class.getSuperclass()
+
         if field is None:
             return False
+
         field.setAccessible(True)
         field.set(obj, new_value)
         return True
-    except Exception:
+    except Exception as e:
+        log(f"Error setting field '{field_name}' on {obj}: {e}\n{traceback.format_exc()}")
         return False
 
 
-def get_static_private_field(clazz, field_name):
-    """Get a (possibly private) static field value."""
-    try:
-        field = _find_field(clazz, field_name)
-        if field is None:
-            return None
-        field.setAccessible(True)
-        return field.get(None)
-    except Exception:
-        return None
-
-
-def set_static_private_field(clazz, field_name, new_value):
-    """Set a (possibly private) static field value. Returns success bool."""
-    try:
-        field = _find_field(clazz, field_name)
-        if field is None:
-            return False
-        field.setAccessible(True)
-        field.set(None, new_value)
-        return True
-    except Exception:
-        return False
-
-
-# java_class .. get_field are from the exteraGram plugins SDK, GPL-3.0-or-later, Copyright @exteraGram
 def _java_lang_class(clazz: Any) -> Optional[Any]:
     if isinstance(clazz, JavaClass):
         return clazz.getClass()
@@ -246,18 +199,37 @@ def _find_declared_field(java_class: Any, field_name: str) -> Optional[Any]:
     return None
 
 
-def _is_class_object(value):
-    """True when *value* is a ``java.lang.Class`` rather than an instance."""
-    if value is None:
-        return False
+def get_static_private_field(clazz: JavaClass, field_name: str) -> Optional[Any]:
+    java_class = _java_lang_class(clazz)
+    if java_class is None or not isinstance(field_name, str):
+        return None
+
     try:
-        return hasattr(value, "getDeclaredField") and hasattr(value, "isInterface")
-    except Exception:
+        field = _find_declared_field(java_class, field_name)
+        if field is None:
+            return None
+
+        field.setAccessible(True)
+        return field.get(None)
+    except Exception as e:
+        log(f"Error accessing static field '{field_name}' from {java_class.getName()}: {e}\n{traceback.format_exc()}")
+        return None
+
+
+def set_static_private_field(clazz: JavaClass, field_name: str, new_value: Any) -> bool:
+    java_class = _java_lang_class(clazz)
+    if java_class is None or not isinstance(field_name, str):
         return False
 
+    try:
+        field = _find_declared_field(java_class, field_name)
+        if field is None:
+            log(f"Field '{field_name}' not found in class hierarchy of {java_class.getName()}")
+            return False
 
-def set_field(target, field_name, new_value):
-    """Write ``field_name`` on a class object (static) or an instance."""
-    if _is_class_object(target):
-        return set_static_private_field(target, field_name, new_value)
-    return set_private_field(target, field_name, new_value)
+        field.setAccessible(True)
+        field.set(None, new_value)
+        return True
+    except Exception as e:
+        log(f"Error setting static field '{field_name}' on {java_class.getName()}: {e}\n{traceback.format_exc()}")
+        return False
