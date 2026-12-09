@@ -727,6 +727,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             });
             applyWaveColors();
             seekBarView.setVisibility(View.GONE);
+            playerLayout.setClipChildren(false); // bubble is drawn above the bar's bounds
             playerLayout.addView(wavySeekBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 38 + 6, Gravity.TOP | Gravity.LEFT, 13, 67, 13, 0));
         }
 
