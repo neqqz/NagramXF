@@ -17,3 +17,15 @@
 -keep class com.radolyn.ayugram.** { *; }
 -keep class com.exteragram.messenger.preferences.components.AltSeekbar { *; }
 -keep class com.exteragram.messenger.preferences.appearance.components.FilterTabsPreviewCell { *; }
+
+# exteraHook (partial hooks): keep rules of hook-core, without its own xposed shim
+-keep public class com.exteragram.hook.* { public *; }
+-keep public class com.exteragram.hook.partial.* { public *; }
+-keep class com.exteragram.hook.engine.Trampoline { *; }
+-keep public class com.exteragram.hook.engine.OriginalAcceleration { public *; }
+-keep class com.exteragram.hook.runtime.NativeBindings { *; }
+-keep class com.exteragram.hook.runtime.Runtimes { *; }
+-keep class com.exteragram.hook.partial.LayoutProbe { *; }
+-keepclasseswithmembers class com.exteragram.hook.** {
+    native <methods>;
+}

@@ -1157,6 +1157,19 @@ public class PluginsController implements PluginsHooks {
                 "Removed Xposed hook for plugin " + pluginId);
     }
 
+    public void addPartialHook(String pluginId, com.exteragram.hook.HookHandle handle) {
+        if (handle != null) {
+            addHook(pluginId, new com.exteragram.messenger.plugins.hooks.PartialHookRecord(handle),
+                    "Added partial hook for plugin " + pluginId);
+        }
+    }
+
+    public void removePartialHook(String pluginId, com.exteragram.hook.HookHandle handle) {
+        removeHook(pluginId,
+                record -> record instanceof com.exteragram.messenger.plugins.hooks.PartialHookRecord && record.matches(handle),
+                "Removed partial hook for plugin " + pluginId);
+    }
+
     public void removeHooksByPluginId(String pluginId) {
         if (TextUtils.isEmpty(pluginId)) {
             return;

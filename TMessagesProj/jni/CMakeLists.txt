@@ -379,6 +379,30 @@ if (ENABLE_PLUGINS AND (${ANDROID_ABI} STREQUAL "arm64-v8a" OR ${ANDROID_ABI} ST
             log
             z
             dl)
+
+    #exteraHook (partial hooks for plugins): prebuilt static libraries fetched by exterahook.gradle
+    set(EXTERAHOOK_DIR ${CMAKE_HOME_DIRECTORY}/third_party/exterahook/prefab/modules)
+    set(EXTERAHOOK_ABI android.${ANDROID_ABI})
+    if (EXISTS ${EXTERAHOOK_DIR}/exterahook/libs/${EXTERAHOOK_ABI}/libexterahook.a)
+        foreach (lib exterahook lsplant dex_builder_static)
+            add_library(extera_${lib} STATIC IMPORTED)
+            set_target_properties(extera_${lib} PROPERTIES IMPORTED_LOCATION
+                    ${EXTERAHOOK_DIR}/${lib}/libs/${EXTERAHOOK_ABI}/lib${lib}.a)
+        endforeach ()
+        add_library(exterahook SHARED extera/ExteraHookEntry.c)
+        set_target_properties(exterahook PROPERTIES LINKER_LANGUAGE CXX)
+        target_link_options(exterahook PRIVATE "-Wl,-z,max-page-size=16384" -Wl,--exclude-libs,ALL -Wl,--gc-sections)
+        target_link_libraries(exterahook
+                extera_exterahook
+                extera_lsplant
+                extera_dex_builder_static
+                shadowhook
+                log
+                z
+                dl)
+    else ()
+        message(WARNING "exteraHook libraries not found, partial hooks for plugins are disabled")
+    endif ()
 endif ()
 
 #if (${ANDROID_ABI} STREQUAL "x86" OR ${ANDROID_ABI} STREQUAL "x86_64")

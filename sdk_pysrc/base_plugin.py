@@ -8,6 +8,8 @@ Do not rely on ``self.id`` in ``__init__``.
 from __future__ import annotations
 
 import threading
+import traceback
+import traceback
 
 from java import jclass
 
@@ -293,6 +295,130 @@ def _install_hook(plugin_id, member, callback, priority):
 
 
 # ---- plugin base ----
+# Partial hooks: ported from the exteraGram plugins SDK (GPL-3.0-or-later, Copyright @exteraGram, 2022-2026).
+_PARTIAL_PRIMITIVES = None
+_PARTIAL_API = None
+
+
+def _partial_primitives():
+    global _PARTIAL_PRIMITIVES
+    if _PARTIAL_PRIMITIVES is None:
+        from java import jboolean, jbyte, jchar, jdouble, jfloat, jint, jlong, jshort
+        _PARTIAL_PRIMITIVES = {
+            "boolean": jboolean, "byte": jbyte, "char": jchar, "short": jshort,
+            "int": jint, "long": jlong, "float": jfloat, "double": jdouble,
+        }
+    return _PARTIAL_PRIMITIVES
+
+
+def _to_java_value(value: Any, java_type: Any) -> Any:
+    if value is None or java_type is None:
+        return value
+    primitive = java_type.isPrimitive()
+    name = java_type.getName()
+    boxed = {
+        "java.lang.Boolean": "boolean", "java.lang.Byte": "byte", "java.lang.Character": "char",
+        "java.lang.Short": "short", "java.lang.Integer": "int", "java.lang.Long": "long",
+        "java.lang.Float": "float", "java.lang.Double": "double",
+    }.get(name)
+    if not primitive and boxed is None:
+        return value
+    wrapper = _partial_primitives().get(name if primitive else boxed)
+    if wrapper is None or not isinstance(value, (bool, int, float, str)):
+        return value
+    return wrapper(value)
+
+
+def _partial_api():
+    global _PARTIAL_API
+    if _PARTIAL_API is not None:
+        return _PARTIAL_API
+    try:
+        from com.exteragram.hook import ExteraHook, HookTarget, InstructionMatcher, Interceptor
+        from java import dynamic_proxy, jarray
+        from java.lang import Object as JavaObject
+    except ImportError as e:
+        raise PluginError(f"Partial hooks are unavailable in this build: {e}")
+    if not hasattr(PluginsController.getInstance(), "addPartialHook"):
+        raise PluginError("Partial hooks need a newer build: PluginsController.addPartialHook is missing")
+
+    class _Interceptor(dynamic_proxy(Interceptor)):
+        def __init__(self, plugin, callback, param_types, result_type):
+            super().__init__()
+            self._plugin = plugin
+            self._callback = callback
+            self._param_types = param_types
+            self._result_type = result_type
+
+        def intercept(self, chain):
+            scope = self._plugin._lifecycle
+            if scope is not None and scope.stop_event.is_set():
+                return chain.proceed()
+            wrapped = PartialChain(chain, self._param_types)
+            try:
+                result = self._callback(wrapped)
+            except Exception:
+                if not wrapped.threw:
+                    _log(f"[{self._plugin.id}: Partial hook error] {traceback.format_exc()}")
+                raise
+            return _to_java_value(result, self._result_type)
+
+    _PARTIAL_API = {
+        "ExteraHook": ExteraHook,
+        "HookTarget": HookTarget,
+        "InstructionMatcher": InstructionMatcher,
+        "Interceptor": _Interceptor,
+        "jarray": jarray,
+        "Object": JavaObject,
+    }
+    return _PARTIAL_API
+
+
+class PartialChain:
+    """One interception of a partial hook.
+
+    `this_object` is the receiver of the hooked call or the object that owns the field,
+    `caller` is the `this` of the method that contains the hooked place (None in static methods),
+    `args` are the call arguments, `[value]` for field writes and instruction hooks.
+    `proceed()` runs the original instruction; `proceed(*args)` runs it with new arguments.
+    """
+
+    __slots__ = ("java", "threw", "_param_types")
+
+    def __init__(self, chain, param_types):
+        self.java = chain
+        self.threw = False
+        self._param_types = param_types
+
+    @property
+    def this_object(self) -> Any:
+        return self.java.getThisObject()
+
+    @property
+    def caller(self) -> Any:
+        return self.java.getCaller()
+
+    @property
+    def args(self) -> List[Any]:
+        return list(self.java.getArgs())
+
+    def arg(self, index: int) -> Any:
+        return self.java.arg(index)
+
+    def proceed(self, *args) -> Any:
+        if not args:
+            return self.java.proceed()
+        if len(args) != len(self._param_types):
+            raise TypeError(f"proceed() takes {len(self._param_types)} arguments, got {len(args)}")
+        api = _partial_api()
+        values = [_to_java_value(value, java_type) for value, java_type in zip(args, self._param_types)]
+        return self.java.proceed(api["jarray"](api["Object"])(values))
+
+    def throw_to_caller(self, throwable):
+        self.threw = True
+        self.java.throwToCaller(throwable)
+
+
 class BasePlugin:
     def __init__(self):
         self.id = None
@@ -519,6 +645,85 @@ class BasePlugin:
         except Exception as e:
             self.log("hook_all_constructors failed: %s" % e)
         return unhooks
+
+    def _partial_targets_missing(self, kind: str, **targets) -> bool:
+        missing = [name for name, value in targets.items() if value is None]
+        if missing:
+            self.log(f"Cannot install a partial {kind} hook: {', '.join(missing)} is None")
+        return bool(missing)
+
+    def _install_partial(self, target, callback: Callable, priority: Optional[int],
+                         param_types: List[Any], result_type: Any, description: str):
+        if callback is None:
+            raise TypeError("callback cannot be None")
+        api = _partial_api()
+        try:
+            builder = api["ExteraHook"].hook(target)
+            if priority is not None:
+                builder = builder.priority(priority)
+            handle = builder.intercept(api["Interceptor"](self, callback, param_types, result_type))
+        except Exception as e:
+            self.log(f"Error while installing a partial hook on {description}: {e}")
+            return None
+        PluginsController.getInstance().addPartialHook(self.id, handle)
+        return handle
+
+    def hook_call_site(self, in_method: Member, callee: Member, callback: Callable[[PartialChain], Any],
+                       occurrence: int = -1, priority: Optional[int] = None):
+        """Intercepts calls to `callee` made from inside `in_method` only.
+
+        `occurrence` picks one call by its order in the bytecode (0-based), -1 means all of them.
+        Returns a handle for `unhook_partial`, or None when the hook could not be installed.
+        """
+        if self._partial_targets_missing("call site", in_method=in_method, callee=callee):
+            return None
+        target = _partial_api()["HookTarget"].callSite(in_method, callee, occurrence)
+        return self._install_partial(target, callback, priority, list(callee.getParameterTypes()),
+                                     callee.getReturnType(), f"{callee.getName()} in {in_method.getName()}")
+
+    def hook_field_read(self, in_method: Member, field: Any, callback: Callable[[PartialChain], Any],
+                        occurrence: int = -1, priority: Optional[int] = None):
+        """Intercepts reads of `field` inside `in_method`; `proceed()` returns the stored value."""
+        if self._partial_targets_missing("field read", in_method=in_method, field=field):
+            return None
+        target = _partial_api()["HookTarget"].fieldRead(in_method, field, occurrence)
+        return self._install_partial(target, callback, priority, [], field.getType(),
+                                     f"reads of {field.getName()} in {in_method.getName()}")
+
+    def hook_field_write(self, in_method: Member, field: Any, callback: Callable[[PartialChain], Any],
+                         occurrence: int = -1, priority: Optional[int] = None):
+        """Intercepts writes of `field` inside `in_method`; `proceed(value)` stores a different value,
+        not calling `proceed` skips the write."""
+        if self._partial_targets_missing("field write", in_method=in_method, field=field):
+            return None
+        target = _partial_api()["HookTarget"].fieldWrite(in_method, field, occurrence)
+        return self._install_partial(target, callback, priority, [field.getType()], None,
+                                     f"writes of {field.getName()} in {in_method.getName()}")
+
+    def hook_string_constant(self, in_method: Member, text: str, callback: Callable[[PartialChain], Any],
+                             occurrence: int = -1, priority: Optional[int] = None):
+        """Replaces the string literal `text` inside `in_method` with what the callback returns."""
+        if self._partial_targets_missing("string constant", in_method=in_method):
+            return None
+        api = _partial_api()
+        target = api["HookTarget"].instruction(in_method, api["InstructionMatcher"].constString(text, occurrence))
+        string_class = jclass("java.lang.Class").forName("java.lang.String")
+        return self._install_partial(target, callback, priority, [string_class], string_class,
+                                     f"\"{text}\" in {in_method.getName()}")
+
+    def hook_return_value(self, in_method: Member, callback: Callable[[PartialChain], Any],
+                          occurrence: int = -1, priority: Optional[int] = None):
+        """Filters the values returned by the return instructions of `in_method`."""
+        if self._partial_targets_missing("return value", in_method=in_method):
+            return None
+        api = _partial_api()
+        target = api["HookTarget"].instruction(in_method, api["InstructionMatcher"].returnValue(occurrence))
+        return_type = in_method.getReturnType()
+        return self._install_partial(target, callback, priority, [return_type], return_type,
+                                     f"returns of {in_method.getName()}")
+
+    def unhook_partial(self, handle):
+        PluginsController.getInstance().removePartialHook(self.id, handle)
 
     def unhook_method(self, unhook):
         if unhook is None:

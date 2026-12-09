@@ -1,0 +1,65 @@
+// Fetches the exteraHook runtime (partial hooks for plugins) that exteraGram publishes in its repository.
+// The native part has no sources, so it is downloaded and checked by hash instead of being committed.
+// exteraHook: GPL-3.0-or-later, Copyright (c) exteraHook, 2026 (https://github.com/exteraSquad/exteraGram).
+import java.security.MessageDigest
+
+def exteraRef = 'b4d852f48f2734a0bee1a74a0939be621612262a'
+def exteraMaven = "https://raw.githubusercontent.com/exteraSquad/exteraGram/${exteraRef}/Tools/maven/com/exteragram/hook"
+def hookArtifacts = [
+        'hook-core': [path  : "${exteraMaven}/hook-core/1.0.0/hook-core-1.0.0.aar",
+                      sha256: '46694b5ccccab3d4f1dd9ec7cb7e585752fe4fdc8ab5434fae515fa0be7a3b3a'],
+        'lsplant'  : [path  : "${exteraMaven}/thirdparty/lsplant/6.4-extera.8/lsplant-6.4-extera.8.aar",
+                      sha256: 'b0504d776171abf9c414d27a36cddbd6af8e7e8db5c2bec45569d55238910f7b'],
+]
+def hookNativeDir = file("$projectDir/jni/third_party/exterahook")
+def hookJar = file("$buildDir/exterahook/hook-core.jar")
+
+def sha256 = { File f ->
+    def md = MessageDigest.getInstance('SHA-256')
+    f.withInputStream { s -> byte[] b = new byte[65536]; int n; while ((n = s.read(b)) > 0) md.update(b, 0, n) }
+    md.digest().encodeHex().toString()
+}
+
+tasks.register('fetchExteraHook') {
+    inputs.property('artifacts', hookArtifacts.toString())
+    outputs.dir(hookNativeDir)
+    outputs.file(hookJar)
+    doLast {
+        def dir = file("$buildDir/exterahook/dl")
+        dir.mkdirs()
+        hookArtifacts.each { name, art ->
+            def aar = new File(dir, "${name}.aar")
+            if (!aar.exists() || sha256(aar) != art.sha256) {
+                aar.withOutputStream { out -> new URL(art.path).openStream().withCloseable { it.transferTo(out) } }
+                if (sha256(aar) != art.sha256) {
+                    aar.delete()
+                    throw new GradleException("exteraHook: checksum mismatch for ${name}")
+                }
+            }
+            copy {
+                from(zipTree(aar)) {
+                    include 'prefab/modules/**/libs/**/*.a'
+                    include 'prefab/modules/**/include/**'
+                }
+                into hookNativeDir
+            }
+            if (name == 'hook-core') {
+                def classes = new File(dir, 'hook-core-classes.jar')
+                copy { from(zipTree(aar)) { include 'classes.jar' }; into dir; rename 'classes.jar', classes.name }
+                hookJar.parentFile.mkdirs()
+                // de.robv.android.xposed is the fork's own; the copy in this jar would be a duplicate class.
+                ant.zip(destfile: hookJar) { zipfileset(src: classes, excludes: 'de/**') }
+            }
+        }
+    }
+}
+
+dependencies {
+    pluginImplementation files(hookJar) { builtBy 'fetchExteraHook' }
+    pluginImplementation 'org.lsposed.hiddenapibypass:hiddenapibypass:6.1'
+}
+
+// CMake looks at the fetched static libraries while configuring.
+tasks.matching { it.name.startsWith('configureCMake') || it.name.startsWith('buildCMake') }.configureEach {
+    dependsOn 'fetchExteraHook'
+}

@@ -188,7 +188,7 @@ android {
                 ndk.abiFilters.addAll(pluginAbis)
             }
             externalNativeBuild.cmake.arguments '-DENABLE_PLUGINS=ON'
-            externalNativeBuild.cmake.targets 'aliuhook'
+            externalNativeBuild.cmake.targets 'aliuhook', 'exterahook'
             proguardFiles 'proguard-plugin-rules.pro'
         }
     }
@@ -679,3 +679,5 @@ dependencies {
     chaquopyStdlibPyc "com.chaquo.python:target:${chaquopyTargetVersion}:stdlib-pyc@zip"
     chaquopyGradlePlugin "com.chaquo.python:gradle:${chaquopyPluginVersion}@jar"
 }
+
+apply from: "exterahook.gradle"
