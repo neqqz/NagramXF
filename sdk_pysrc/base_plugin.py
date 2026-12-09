@@ -1,301 +1,103 @@
-"""base_plugin — BasePlugin entry point + hook/menu/settings primitives.
+# This is the source code of the exteraGram plugins SDK.
+#
+# We do not and cannot prevent the use of our code,
+# but be respectful and credit the original author.
+#
+# Copyright @exteraGram, 2022-2026
+#
+# Licensed under the GNU GPL v. 3 or later, with the additional terms
+# in ADDITIONAL_TERMS.md at the root of the repository.
 
-The Java host (``PythonPluginsEngine``) finds a class inheriting ``BasePlugin``,
-instantiates it with no args, then injects ``id``/``name``/``description``/...
-via ``instance.put(...)`` and calls ``on_plugin_load``/``on_plugin_unload``.
-Do not rely on ``self.id`` in ``__init__``.
-"""
-from __future__ import annotations
+import functools
+import inspect
+import _sdk_version
 
-import threading
 import traceback
-import traceback
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from de.robv.android.xposed import XposedBridge, XC_MethodHook
+from enum import Enum
 
-from java import jclass
+from extera_utils import lifecycle
+from file_utils import FilesController
+from intents import IntentsManager
+from java.lang import Class
+from java.lang.reflect import Member
+from java.util import ArrayList
+from typing import Any, List, final, Optional, Callable, Dict, Union, TYPE_CHECKING
 
-from android_utils import log as _log
-
-PluginsController = jclass("com.exteragram.messenger.plugins.PluginsController")
-PluginsConstants = jclass("com.exteragram.messenger.plugins.PluginsConstants")
-JavaHookFilter = jclass("com.exteragram.messenger.plugins.hooks.HookFilter")
-PyMethodHook = jclass("com.exteragram.messenger.plugins.xposed.PyMethodHook")
-PyMethodReplacement = jclass("com.exteragram.messenger.plugins.xposed.PyMethodReplacement")
-XposedBridge = jclass("de.robv.android.xposed.XposedBridge")
-ArrayList = jclass("java.util.ArrayList")
+if TYPE_CHECKING:
+    from client_utils import AccountClient
 
 import plugin_settings
+from android_utils import log
+from log_utils import Logger, _plugin_logger, _reset_plugin_logger
+from com.exteragram.messenger.plugins import PluginsController, PluginsConstants
+from com.exteragram.messenger.plugins.hooks import HookFilter as JavaHookFilter
+from com.exteragram.messenger.plugins.xposed import PyMethodHook, PyMethodReplacement
 
 
-# ---- errors ----
+@dataclass
+class PluginMetadata:
+    id: str
+    name: str
+    description: str
+    author: str
+    version: str
+    icon: str
+    min_version: str
+    requirements: List[str]
+
+
+class HookStrategy(Enum):
+    CANCEL = PluginsConstants.Strategy.CANCEL
+    MODIFY = PluginsConstants.Strategy.MODIFY
+    DEFAULT = PluginsConstants.Strategy.DEFAULT
+    MODIFY_FINAL = PluginsConstants.Strategy.MODIFY_FINAL
+
+
+class IntentHookType(Enum):
+    BEFORE = 0
+    AFTER = 1
+
+
+@dataclass
+class HookResult:
+    strategy: HookStrategy = HookStrategy.DEFAULT
+    request: Any = None
+    response: Any = None
+    update: Any = None
+    updates: Any = None
+    error: Any = None
+    params: Any = None
+
+
 class PluginError(Exception):
-    def __init__(self, message, plugin_id):
-        super().__init__("[%s] %s" % (plugin_id, message))
-        self.message = message
+    plugin_id: Optional[str]
+
+    def __init__(self, message: str, plugin_id: Optional[str] = None):
+        super().__init__(message)
         self.plugin_id = plugin_id
 
 
-# ---- enums (string-backed so the Java host can read them) ----
-class HookStrategy:
-    DEFAULT = "DEFAULT"
-    CANCEL = "CANCEL"
-    MODIFY = "MODIFY"
-    MODIFY_FINAL = "MODIFY_FINAL"
+class XposedHook(ABC):
+    pass
 
 
-class AppEvent(str):
-    def __new__(cls, value):
-        return str.__new__(cls, value)
-
-    START = "app_start"
-    STOP = "app_stop"
-    PAUSE = "app_pause"
-    RESUME = "app_resume"
-
-
-class MenuItemType:
-    MESSAGE_CONTEXT_MENU = "message_context_menu"
-    DRAWER_MENU = "drawer_menu"
-    MAIN_MENU = "main_menu"
-    CHAT_ACTION_MENU = "chat_action_menu"
-    PROFILE_ACTION_MENU = "profile_action_menu"
-
-
-class MenuItemData(dict):
-    def __init__(self, menu_type, text, on_click, item_id=None, icon=None,
-                 subtext=None, condition=None, priority=0):
-        super().__init__()
-        self["menu_type"] = menu_type
-        self["text"] = text
-        self["on_click"] = on_click
-        self["item_id"] = item_id
-        self["icon"] = icon
-        self["subtext"] = subtext
-        self["condition"] = condition
-        self["priority"] = priority
-
-
-class HookResult:
-    """Returned by ``*_hook`` methods; consumed by the Java host via ``.get()``."""
-
-    def __init__(self, strategy=HookStrategy.DEFAULT, request=None, response=None,
-                 update=None, updates=None, params=None, error=None):
-        self.strategy = strategy
-        self.request = request
-        self.response = response
-        self.update = update
-        self.updates = updates
-        self.params = params
-        self.error = error
-
-    def get(self, key, default=None):
-        return getattr(self, key, default)
-
-
-# ---- HookFilter factory ----
-def _make_filter(filter_type, arg_index=None, value=None, instance_of=None,
-                 or_filters=None, condition=None, object_=None):
-    f = JavaHookFilter(filter_type)
-    if arg_index is not None:
-        f.argIndex = int(arg_index)
-    if value is not None:
-        f.object = value
-    if object_ is not None:
-        f.object = object_
-    if instance_of is not None:
-        f.instanceOf = instance_of
-    if condition is not None:
-        f.mvelExpression = condition
-    if or_filters is not None:
-        arr = ArrayList()
-        for item in or_filters:
-            arr.add(item)
-        f.orFilters = arr
-    return f
-
-
-class HookFilter:
-    RESULT_IS_NULL = _make_filter("result_is_null")
-    RESULT_IS_TRUE = _make_filter("result_is_true")
-    RESULT_IS_FALSE = _make_filter("result_is_false")
-    RESULT_NOT_NULL = _make_filter("result_not_null")
-
-    @staticmethod
-    def ResultIsInstanceOf(clazz):
-        return _make_filter("result_is_instance_of", instance_of=clazz)
-
-    @staticmethod
-    def ResultEqual(value):
-        return _make_filter("result_equal", value=value)
-
-    @staticmethod
-    def ResultNotEqual(value):
-        return _make_filter("result_not_equal", value=value)
-
-    @staticmethod
-    def ArgumentIsNull(index):
-        return _make_filter("argument_is_null", arg_index=index)
-
-    @staticmethod
-    def ArgumentNotNull(index):
-        return _make_filter("argument_not_null", arg_index=index)
-
-    @staticmethod
-    def ArgumentIsFalse(index):
-        return _make_filter("argument_is_false", arg_index=index)
-
-    @staticmethod
-    def ArgumentIsTrue(index):
-        return _make_filter("argument_is_true", arg_index=index)
-
-    @staticmethod
-    def ArgumentIsInstanceOf(index, clazz):
-        return _make_filter("argument_is_instance_of", arg_index=index, instance_of=clazz)
-
-    @staticmethod
-    def ArgumentEqual(index, value):
-        return _make_filter("argument_equal", arg_index=index, value=value)
-
-    @staticmethod
-    def ArgumentNotEqual(index, value):
-        return _make_filter("argument_not_equal", arg_index=index, value=value)
-
-    @staticmethod
-    def Condition(condition, object=None):
-        return _make_filter("condition", condition=condition, object_=object)
-
-    @staticmethod
-    def Or(*filters):
-        return _make_filter("or", or_filters=list(filters))
-
-
-def hook_filters(*filters):
-    """Class-based filter decorator: ``@hook_filters(HookFilter.ArgumentIsNull(0))``."""
-
-    def decorator(fn):
-        fn.__hook_filters__ = list(filters)
-        return fn
-
-    return decorator
-
-
-def fn_hook_filters(*filters):
-    return hook_filters(*filters)
-
-
-# ---- method hook bases ----
-class MethodHook:
-    def before_hooked_method(self, param):
-        pass
-
-    def after_hooked_method(self, param):
+class MethodReplacement(XposedHook):
+    @abstractmethod
+    def replace_hooked_method(self, param: XC_MethodHook.MethodHookParam) -> Any:
         pass
 
 
-class XposedHook(MethodHook):
-    """Convenience hook from plain callables: XposedHook(before=fn, after=fn)."""
+class MethodHook(XposedHook):
+    def before_hooked_method(self, param: XC_MethodHook.MethodHookParam):
+        pass
 
-    def __init__(self, before=None, after=None):
-        self._before = before
-        self._after = after
-
-    def before_hooked_method(self, param):
-        if self._before is not None:
-            return self._before(param)
-        return None
-
-    def after_hooked_method(self, param):
-        if self._after is not None:
-            return self._after(param)
-        return None
+    def after_hooked_method(self, param: XC_MethodHook.MethodHookParam):
+        pass
 
 
-class MethodReplacement:
-    def replace_hooked_method(self, param):
-        return None
-
-
-class BaseHook(MethodHook):
-    def __init__(self, plugin, *, before=None, after=None, before_filters=None, after_filters=None):
-        self.plugin = plugin
-        self.before = before
-        self.after = after
-        self.before_filters = before_filters or []
-        self.after_filters = after_filters or []
-
-    def before_hooked_method(self, param):
-        if self.before is not None:
-            return self.before(param)
-        return None
-
-    def after_hooked_method(self, param):
-        if self.after is not None:
-            return self.after(param)
-        return None
-
-
-def _to_java_filters(filters):
-    if not filters:
-        return None
-    arr = ArrayList()
-    for f in filters:
-        arr.add(f)
-    return arr
-
-
-def _method_hook_filters(callback, name):
-    if callback is None:
-        return None
-    try:
-        attr = getattr(callback, name)
-    except Exception:
-        return None
-    func = getattr(attr, "__func__", attr)
-    return getattr(func, "__hook_filters__", None)
-
-
-def _build_py_hook(plugin_id, callback, priority):
-    """Build the Java-side PyMethodHook/PyMethodReplacement for a callback."""
-    if callback is None:
-        return None
-    if isinstance(callback, MethodReplacement):
-        return PyMethodReplacement(plugin_id, callback, int(priority))
-    has_before = callable(getattr(type(callback), "before_hooked_method", None))
-    has_after = callable(getattr(type(callback), "after_hooked_method", None))
-    hook = PyMethodHook(plugin_id, callback, int(priority), has_before, has_after)
-    before_filters = list(getattr(callback, "before_filters", None) or [])
-    after_filters = list(getattr(callback, "after_filters", None) or [])
-    before_filters += list(_method_hook_filters(callback, "before_hooked_method") or [])
-    after_filters += list(_method_hook_filters(callback, "after_hooked_method") or [])
-    if before_filters:
-        hook.setBeforeHookedFilters(_to_java_filters(before_filters))
-    if after_filters:
-        hook.setAfterHookedFilters(_to_java_filters(after_filters))
-    return hook
-
-
-def _install_hook(plugin_id, member, callback, priority):
-    if callback is None or member is None:
-        return None
-    try:
-        hook = _build_py_hook(plugin_id, callback, priority)
-        if hook is None:
-            return None
-        import time
-        _t0 = time.perf_counter()
-        unhook = XposedBridge.hookMethod(member, hook)
-        _t1 = (time.perf_counter() - _t0) * 1000.0
-        if _t1 > 50.0:
-            _name = getattr(member, "getName", lambda: str(member))()
-            _log("[%s] hook_method(%s) took %.1fms" % (plugin_id, _name, _t1))
-        PluginsController.getInstance().addXposedHook(plugin_id, unhook)
-        return unhook
-    except Exception as e:
-        _log("[%s] hook_method failed: %s" % (plugin_id, e))
-        return None
-
-
-# ---- plugin base ----
-# Partial hooks: ported from the exteraGram plugins SDK (GPL-3.0-or-later, Copyright @exteraGram, 2022-2026).
 _PARTIAL_PRIMITIVES = None
 _PARTIAL_API = None
 
@@ -338,9 +140,9 @@ def _partial_api():
         from java import dynamic_proxy, jarray
         from java.lang import Object as JavaObject
     except ImportError as e:
-        raise PluginError(f"Partial hooks are unavailable in this build: {e}")
+        raise PluginError(f"Partial hooks need a newer exteraGram: {e}")
     if not hasattr(PluginsController.getInstance(), "addPartialHook"):
-        raise PluginError("Partial hooks need a newer build: PluginsController.addPartialHook is missing")
+        raise PluginError("Partial hooks need a newer exteraGram: PluginsController.addPartialHook is missing")
 
     class _Interceptor(dynamic_proxy(Interceptor)):
         def __init__(self, plugin, callback, param_types, result_type):
@@ -359,7 +161,7 @@ def _partial_api():
                 result = self._callback(wrapped)
             except Exception:
                 if not wrapped.threw:
-                    _log(f"[{self._plugin.id}: Partial hook error] {traceback.format_exc()}")
+                    log(f"[{self._plugin.id}: Partial hook error] {traceback.format_exc()}")
                 raise
             return _to_java_value(result, self._result_type)
 
@@ -419,232 +221,734 @@ class PartialChain:
         self.java.throwToCaller(throwable)
 
 
+def fn_hook_filters(field_name: str):
+    def decorator(func):
+        func.__hook_filters__ = lambda self: [
+            (filt if isinstance(filt, HookFilterData) else filt.filter_data).to_java_filter()
+            for filt in (getattr(self, field_name, []) or [])
+        ]
+        return func
+
+    return decorator
+
+
+def _while_plugin_active(method):
+    @functools.wraps(method)
+    def wrapped(self, *args, **kwargs):
+        scope = self._lifecycle
+        if scope is None:
+            return method(self, *args, **kwargs)
+        with scope._lock:
+            if scope.stop_event.is_set():
+                return None
+            return method(self, *args, **kwargs)
+    return wrapped
+
+
+class BaseHook(MethodHook):
+    def __init__(
+            self,
+            plugin: Optional["BasePlugin"] = None, *,
+            before: Optional[Callable] = None,
+            after: Optional[Callable] = None,
+            before_filters: Optional[List[Any]] = None,
+            after_filters: Optional[List[Any]] = None,
+    ):
+        self.plugin = plugin
+        self.before = before
+        self.after = after
+        self.before_filters = before_filters
+        self.after_filters = after_filters
+
+    @fn_hook_filters("before_filters")
+    def before_hooked_method(self, param):
+        if self.before:
+            try:
+                self.before(param)
+            except Exception:
+                plugin_id = f"{self.plugin.id}: " if self.plugin else ""
+                log(f"[{plugin_id}Hook error] {traceback.format_exc()}")
+
+    @fn_hook_filters("after_filters")
+    def after_hooked_method(self, param):
+        if self.after:
+            try:
+                self.after(param)
+            except Exception:
+                plugin_id = f"{self.plugin.id}: " if self.plugin else ""
+                log(f"[{plugin_id}Hook error] {traceback.format_exc()}")
+
+
+def _is_method_hook_phase_enabled(hook, method_name: str) -> bool:
+    callback = getattr(hook, method_name, None)
+    if not callable(callback):
+        return False
+
+    implementation = getattr(callback, "__func__", callback)
+    return implementation is not getattr(MethodHook, method_name)
+
+
+try:
+    _py_method_hook_constructor_signatures = {
+        tuple(parameter_type.getName() for parameter_type in constructor.getParameterTypes())
+        for constructor in PyMethodHook.getClass().getConstructors()
+    }
+    _PY_METHOD_HOOK_SUPPORTS_PHASE_HINTS = {
+        (
+            "java.lang.String",
+            "com.chaquo.python.PyObject",
+            "boolean",
+            "boolean"
+        ),
+        (
+            "java.lang.String",
+            "com.chaquo.python.PyObject",
+            "int",
+            "boolean",
+            "boolean"
+        )
+    }.issubset(_py_method_hook_constructor_signatures)
+except Exception:
+    _PY_METHOD_HOOK_SUPPORTS_PHASE_HINTS = False
+
+
+class AppEvent(Enum):
+    START = PluginsConstants.APP_START
+    STOP = PluginsConstants.APP_STOP
+    PAUSE = PluginsConstants.APP_PAUSE
+    RESUME = PluginsConstants.APP_RESUME
+
+
+class MenuItemType(Enum):
+    MESSAGE_CONTEXT_MENU = PluginsConstants.MenuItemTypes.MESSAGE_CONTEXT_MENU
+    DRAWER_MENU = PluginsConstants.MenuItemTypes.DRAWER_MENU
+    MAIN_MENU = PluginsConstants.MenuItemTypes.MAIN_MENU
+    CHAT_ACTION_MENU = PluginsConstants.MenuItemTypes.CHAT_ACTION_MENU
+    PROFILE_ACTION_MENU = PluginsConstants.MenuItemTypes.PROFILE_ACTION_MENU
+
+
+@dataclass
+class MenuItemData:
+    menu_type: MenuItemType
+    text: str
+    on_click: Callable[[Dict[str, Any]], None]
+    item_id: Optional[str] = None
+    icon: Optional[str] = None
+    subtext: Optional[str] = None
+    condition: Optional[str] = None
+    priority: int = 0
+    on_long_click: Optional[Callable[[Dict[str, Any]], None]] = None
+
+
+@dataclass
+class HookFilterData:
+    filter_type: str
+    arg_index: Optional[int] = None
+    or_filters: Optional[Any] = None
+    mvel_expression: Optional[str] = None
+    instance_of: Optional[Any] = None
+    object: Any = None
+
+    def to_java_filter(self) -> JavaHookFilter:
+        if not self.filter_type:
+            return None
+
+        filter = JavaHookFilter(self.filter_type)
+        if self.arg_index is not None and isinstance(self.arg_index, int):
+            filter.argIndex = self.arg_index
+        if self.or_filters is not None and isinstance(self.or_filters, ArrayList):
+            filter.orFilters = self.or_filters
+        if self.mvel_expression is not None and isinstance(self.mvel_expression, str):
+            filter.mvelExpression = self.mvel_expression
+        if self.instance_of is not None:
+            filter.instanceOf = self.instance_of
+        if self.object is not None:
+            filter.object = self.object
+        return filter
+
+
+class HookFilter(Enum):
+    RESULT_IS_NULL = PluginsConstants.HookFilterTypes.RESULT_IS_NULL
+    RESULT_IS_TRUE = PluginsConstants.HookFilterTypes.RESULT_IS_TRUE
+    RESULT_IS_FALSE = PluginsConstants.HookFilterTypes.RESULT_IS_FALSE
+    RESULT_NOT_NULL = PluginsConstants.HookFilterTypes.RESULT_NOT_NULL
+
+    @property
+    def filter_data(self):
+        return HookFilterData(filter_type=self.value)
+
+    @staticmethod
+    def ResultIsInstanceOf(clazz):
+        return HookFilterData(
+            filter_type=PluginsConstants.HookFilterTypes.RESULT_IS_INSTANCE_OF,
+            instance_of=clazz
+        )
+
+    @staticmethod
+    def ResultEqual(value):
+        return HookFilterData(
+            filter_type=PluginsConstants.HookFilterTypes.RESULT_EQUAL,
+            object=value
+        )
+
+    @staticmethod
+    def ResultNotEqual(value):
+        return HookFilterData(
+            filter_type=PluginsConstants.HookFilterTypes.RESULT_NOT_EQUAL,
+            object=value
+        )
+
+    @staticmethod
+    def ArgumentIsNull(index: int):
+        return HookFilterData(
+            filter_type=PluginsConstants.HookFilterTypes.ARGUMENT_IS_NULL,
+            arg_index=index
+        )
+
+    @staticmethod
+    def ArgumentIsTrue(index: int):
+        return HookFilterData(
+            filter_type=PluginsConstants.HookFilterTypes.ARGUMENT_IS_TRUE,
+            arg_index=index
+        )
+
+    @staticmethod
+    def ArgumentIsFalse(index: int):
+        return HookFilterData(
+            filter_type=PluginsConstants.HookFilterTypes.ARGUMENT_IS_FALSE,
+            arg_index=index
+        )
+
+    @staticmethod
+    def ArgumentNotNull(index: int):
+        return HookFilterData(
+            filter_type=PluginsConstants.HookFilterTypes.ARGUMENT_NOT_NULL,
+            arg_index=index
+        )
+
+    @staticmethod
+    def ArgumentIsInstanceOf(index: int, clazz):
+        return HookFilterData(
+            filter_type=PluginsConstants.HookFilterTypes.ARGUMENT_IS_INSTANCE_OF,
+            arg_index=index,
+            instance_of=clazz
+        )
+
+    @staticmethod
+    def ArgumentEqual(index: int, value):
+        return HookFilterData(
+            filter_type=PluginsConstants.HookFilterTypes.ARGUMENT_EQUAL,
+            arg_index=index,
+            object=value
+        )
+
+    @staticmethod
+    def ArgumentNotEqual(index: int, value):
+        return HookFilterData(
+            filter_type=PluginsConstants.HookFilterTypes.ARGUMENT_NOT_EQUAL,
+            arg_index=index,
+            object=value
+        )
+
+    @staticmethod
+    def Condition(condition: str, object: Any = None):
+        return HookFilterData(
+            filter_type=PluginsConstants.HookFilterTypes.CONDITION,
+            mvel_expression=condition,
+            object=object
+        )
+
+    @staticmethod
+    def Or(*filters):
+        if not filters:
+            return None
+
+        arr = ArrayList(len(filters))
+        for item in filters:
+            if not isinstance(item, (HookFilter, HookFilterData)):
+                continue
+            arr.add((item if isinstance(item, HookFilterData) else item.filter_data).to_java_filter())
+        
+        return HookFilterData(
+            filter_type=PluginsConstants.HookFilterTypes.OR,
+            or_filters=arr
+        )
+
+
+def hook_filters(*filters):
+    def decorator(func):
+        func.__hook_filters__ = [
+            (filter if isinstance(filter, HookFilterData) else filter.filter_data).to_java_filter()
+            for filter in (filters[0] if len(filters) == 1 and isinstance(filters[0], list) else filters)
+        ]
+        return func
+    return decorator
+
+
+_HOOK_ACCOUNT_ARG = {
+    "pre_request_hook": 1,
+    "post_request_hook": 1,
+    "on_update_hook": 1,
+    "on_updates_hook": 1,
+    "on_send_message_hook": 0,
+}
+
+
+def _account_scoped_hook(fn: Callable, account_index: int) -> Callable:
+    @functools.wraps(fn)
+    def wrapper(self, *args, **kwargs):
+        from client_utils import account_scope
+
+        if len(args) > account_index:
+            account = args[account_index]
+        else:
+            account = kwargs.get("account")
+
+        with account_scope(account):
+            return fn(self, *args, **kwargs)
+
+    wrapper.__extera_account_scoped__ = True
+    return wrapper
+
+
 class BasePlugin:
+    def __new__(cls):
+        _sdk_version.Z.c()
+        return super().__new__(cls)
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+
+        for name, account_index in _HOOK_ACCOUNT_ARG.items():
+            fn = cls.__dict__.get(name)
+            if fn is None or getattr(fn, "__extera_account_scoped__", False):
+                continue
+            try:
+                setattr(cls, name, _account_scoped_hook(fn, account_index))
+            except Exception as e:
+                log(f"Could not bind {cls.__name__}.{name} to its account: {e}")
+
+    @final
+    @classmethod
+    def _findPluginClass(cls, module):
+        for _, obj in inspect.getmembers(module):
+            if inspect.isclass(obj):
+                if issubclass(obj, cls) and obj is not cls:
+                    return obj
+                
+                ancestors = [_cls.__name__ for _cls in inspect.getmro(obj)]
+                if cls.__name__ in ancestors and obj.__name__ != cls.__name__:
+                    return obj
+        return None
+
+    __fh = {}  # file hooks
+    __ih = {}  # intent handlers
+    @final
+    @classmethod
+    def _cleanup(cls, plugin_id):
+        for (ext, secret) in cls.__fh.pop(plugin_id, []):
+            try:
+                FilesController.unregister(ext, secret)
+            except BaseException:
+                log(traceback.format_exc())
+
+        for h in cls.__ih.pop(plugin_id, []):
+            try:
+                h.unhandle()
+            except BaseException:
+                log(traceback.format_exc())
+
+        _reset_plugin_logger(plugin_id)
+
+    _begin_lifecycle = staticmethod(lifecycle.begin)
+    _stop_lifecycle = staticmethod(lifecycle.stop)
+    _stop_all_lifecycles = staticmethod(lifecycle.stop_all)
+
     def __init__(self):
-        self.id = None
-        self.name = None
-        self.enabled = False
-        self.initialized = False
-        self._cleanup_callbacks = []
-        self._stop_event = None
+        _sdk_version.Z.c()
+        
+        self._lifecycle = lifecycle.capture_scope(type(self))
+        self.id: str = ""
+        self.name: str = ""
+        self.description: str = ""
+        self.author: str = ""
+        self.min_version: str = ""
+        self.version: str = ""
+        self.requirements: List[str] = []
+        self.icon: Optional[str] = None
+        self.error_message: Optional[str] = None
+        self.enabled: bool = False
+        self.initialized: bool = False
 
     @property
     def stop_event(self):
-        """``threading.Event`` set when the plugin is unloaded; worker loops watch it."""
-        if getattr(self, "_stop_event", None) is None:
-            self._stop_event = threading.Event()
-        return self._stop_event
-
-    @stop_event.setter
-    def stop_event(self, event):
-        """Plugins that create their own event keep control of it; it is still set on unload."""
-        self._stop_event = event
+        return self._lifecycle.stop_event if self._lifecycle is not None else None
 
     def register_cleanup(self, cleanup):
-        """Run ``cleanup`` once when the plugin unloads, in reverse registration order."""
-        if cleanup is None:
-            return
-        if getattr(self, "_cleanup_callbacks", None) is None:
-            self._cleanup_callbacks = []
-        self._cleanup_callbacks.append(cleanup)
+        if self._lifecycle is None:
+            raise RuntimeError("Plugin lifecycle is not initialized")
+        return self._lifecycle.register_cleanup(cleanup)
 
-    @classmethod
-    def _findPluginClass(cls, module):
-        """Return the plugin class the host should instantiate for ``module``.
-
-        Only classes declared in that module are eligible, so a ``BasePlugin`` subclass that the
-        plugin merely imports is never picked. When a module declares its own intermediate base
-        (``class Base(BasePlugin)`` plus ``class Impl(Base)``) the most derived class wins; equally
-        derived candidates are ordered by name so the result is stable. Returns ``None`` when the
-        module declares no plugin class.
-        """
-        import inspect
-
-        module_name = getattr(module, "__name__", None)
-        candidates = []
-        for name, obj in inspect.getmembers(module, inspect.isclass):
-            if obj is BasePlugin:
-                continue
-            try:
-                if not issubclass(obj, BasePlugin):
-                    continue
-            except TypeError:
-                continue
-            if module_name is not None and getattr(obj, "__module__", None) != module_name:
-                continue
-            candidates.append((-len(inspect.getmro(obj)), name, obj))
-        if not candidates:
-            return None
-        candidates.sort(key=lambda item: (item[0], item[1]))
-        return candidates[0][2]
-
-    # lifecycle
     def on_plugin_load(self):
-        pass
+        _sdk_version.Z.c()
+
+    def _invoke_plugin_unload(self):
+        with lifecycle.cleanup_context(self._lifecycle):
+            self.on_plugin_unload()
 
     def on_plugin_unload(self):
         pass
 
-    def on_app_event(self, event_type):
-        pass
-
-    # settings
-    def get_setting(self, key, default=None):
-        return plugin_settings.get_setting(self.id, key, default)
-
-    def set_setting(self, key, value, reload_settings=False):
-        result = plugin_settings.set_setting(self.id, key, value)
-        if reload_settings:
-            self.reload_settings()
-        return result
-
-    def export_settings(self):
-        return plugin_settings.get_all_settings(self.id)
-
-    def import_settings(self, settings, reload_settings=True):
-        result = plugin_settings.set_all_settings(self.id, settings)
-        if reload_settings:
-            self.reload_settings()
-        return result
-
-    def reload_settings(self):
-        try:
-            PluginsController.getInstance().loadPluginSettings(self.id)
-        except Exception:
-            pass
-
-    def create_settings(self):
+    def create_settings(self) -> List[Any]:
+        _sdk_version.Z.c()
         return []
 
-    # logging
-    @property
-    def logger(self):
-        """Logger tagged ``plugin.<id>``, with levels, location prefixes and handlers."""
-        from log_utils import _plugin_logger, get_logger
+    def on_app_event(self, event_type: AppEvent):
+        _sdk_version.Z.c()
 
-        return _plugin_logger(self.id) if self.id else get_logger()
+    def pre_request_hook(self, request_name: str, account: int, request: Any) -> HookResult:
+        return HookResult()
 
-    def log(self, message):
-        _log("[%s] %s" % (self.id, message))
+    def post_request_hook(self, request_name: str, account: int, response: Any, error: Any) -> HookResult:
+        return HookResult()
 
-    def _cleanup(self):
-        """Release per-plugin SDK state; the host calls this when the plugin unloads."""
-        event = getattr(self, "_stop_event", None)
-        if event is not None:
-            try:
-                event.set()
-            except Exception:
-                pass
-        callbacks = getattr(self, "_cleanup_callbacks", None) or []
-        self._cleanup_callbacks = []
-        for cleanup in reversed(callbacks):
-            try:
-                cleanup()
-            except Exception as e:
-                _log("[%s] cleanup failed: %s" % (self.id, e))
+    def on_update_hook(self, update_name: str, account: int, update: Any) -> HookResult:
+        return HookResult()
+
+    def on_updates_hook(self, container_name: str, account: int, updates: Any) -> HookResult:
+        return HookResult()
+
+    def on_send_message_hook(self, account: int, params: Any) -> HookResult:
+        return HookResult()
+
+    @final
+    @_while_plugin_active
+    def add_hook(self, name: str, match_substring: bool = False, priority: int = 0):
+        if not self.id or not name or self.error_message:
+            return
+        
+        _sdk_version.Z.c()
+        
+        PluginsController.getInstance().addEventHook(self.id, name, match_substring, priority)
+
+    @final
+    @_while_plugin_active
+    def add_on_send_message_hook(self, priority: int = 0):
+        self.add_hook(PluginsConstants.SEND_MESSAGE_HOOK, False, priority)
+
+    @final
+    def remove_hook(self, name: str):
+        _sdk_version.Z.c()
+        
+        if not self.id or not name:
+            return
+        PluginsController.getInstance().removeEventHook(self.id, name)
+
+    @final
+    @_while_plugin_active
+    def add_file_hook(self, file_info: FilesController.FileInfo):
+        if not file_info or not isinstance(file_info, FilesController.FileInfo):
+            raise ValueError("You must provide a file info (instance of FilesController.FileInfo)")
+
+        _sdk_version.Z.c()
+
+        secret = FilesController.register(file_info)
+        BasePlugin.__fh[self.id] = BasePlugin.__fh.get(self.id, []) + [(file_info.ext, secret)]
+        return secret
+
+    @final
+    def remove_file_hook(self, ext, secret):
+        if not ext or not secret:
+            raise ValueError("You must provide a file extension and secret for unregister")
+
+        FilesController.unregister(ext, secret)
+        self.__fh[self.id] = [
+            i
+            for i in BasePlugin.__fh.get(self.id, [])
+            if i[0] != ext
+        ]
+
+    @final
+    @_while_plugin_active
+    def add_intent_hook(self, info: IntentsManager.HandlerInfo, type: IntentHookType):
+        if not info or not isinstance(info, IntentsManager.HandlerInfo):
+            raise ValueError("You must provide a handler info (instance of IntentsManager.HandlerInfo)")
+        if not type or not isinstance(type, IntentHookType):
+            raise ValueError("You must provide a handler type (instance of IntentsManager.HandlerType)")
+
+        if type == IntentHookType.BEFORE:
+            h = IntentsManager.new_global_before_handler(info)
+        else:
+            h = IntentsManager.new_global_after_handler(info)
+
+        self.__ih[self.id] = self.__ih.get(self.id, []) + [h]
+        return h
+
+    @final
+    def remove_intent_hook(self, handler_id: Union[IntentsManager.HandlerHandle, str]):
+        if not handler_id or not isinstance(handler_id, (IntentsManager.HandlerHandle, str)):
+            raise ValueError("You must provide a handler info (instance of IntentsManager.HandlerHandle)")
+
+        if isinstance(handler_id, str):
+            IntentsManager.unhandle(handler_id)
+            self.__ih[self.id] = [h for h in self.__ih.get(self.id, []) if h.handler_id == handler_id]
+        else:
+            handler_id.unhandle()
+            self.__ih[self.id] = [h for h in self.__ih.get(self.id, []) if h.handler_id == handler_id.handler_id]
+
+    @final
+    def get_setting(self, key: str, default: Any = None) -> Any:
+        if not self.id or not key or self.error_message:
+            return default
+        _sdk_version.Z.c()
+        return plugin_settings.get_setting(self.id, key, default)
+
+    @final
+    def set_setting(self, key: str, value: Any, reload_settings: bool = False):
+        _sdk_version.Z.c()
+        if not self.id or not key or self.error_message:
+            return
+        plugin_settings.set_setting(self.id, key, value)
+        if reload_settings:
+            PluginsController.getInstance().loadPluginSettings(self.id)
+
+    @final
+    def export_settings(self) -> dict:
+        _sdk_version.Z.c()
+        if not self.id or self.error_message:
+            return {}
+        return plugin_settings.get_all_settings(self.id)
+
+    @final
+    def import_settings(self, settings: dict, reload_settings: bool = True):
+        _sdk_version.Z.c()
+        if not self.id or self.error_message:
+            return
+        plugin_settings.set_all_settings(self.id, settings)
+        if reload_settings:
+            PluginsController.getInstance().loadPluginSettings(self.id)
+
+    @final
+    def __get_java_callback_instance(
+            self,
+            xposed_hook: Optional[Any] = None,
+            priority: Optional[int] = None,
+            *,
+            before: Optional[Callable] = None,
+            after: Optional[Callable] = None,
+            before_filters: Optional[List[Any]] = None,
+            after_filters: Optional[List[Any]] = None
+    ):
+        _sdk_version.Z.c()
+        
+        if xposed_hook is None and before is None and after is None:
+            raise TypeError("xposed_hook or before or after cannot be None")
+
+        def cast_to_array_list(value, hook_instance):
+            if isinstance(value, Callable):
+                value = value(hook_instance)
+
+            if not value:
+                return ArrayList()
+
+            arr = ArrayList(len(value))
+            for item in value:
+                arr.add(item)
+
+            return arr
+
+        def create_method_hook(hook_instance, has_before_hook, has_after_hook):
+            legacy_args = [self.id, hook_instance]
+            if priority is not None:
+                legacy_args.append(priority)
+
+            if _PY_METHOD_HOOK_SUPPORTS_PHASE_HINTS:
+                return PyMethodHook(*legacy_args, has_before_hook, has_after_hook)
+            return PyMethodHook(*legacy_args)
+
+        java_callback_instance = None
+
+        if xposed_hook:
+            if isinstance(xposed_hook, MethodReplacement):
+                if priority is not None:
+                    java_callback_instance = PyMethodReplacement(self.id, xposed_hook, priority)
+                else:
+                    java_callback_instance = PyMethodReplacement(self.id, xposed_hook)
+            elif isinstance(xposed_hook, MethodHook):
+                has_before_hook = _is_method_hook_phase_enabled(
+                    xposed_hook,
+                    PluginsConstants.Xposed.BEFORE_HOOKED_METHOD
+                )
+                has_after_hook = _is_method_hook_phase_enabled(
+                    xposed_hook,
+                    PluginsConstants.Xposed.AFTER_HOOKED_METHOD
+                )
+                java_callback_instance = create_method_hook(
+                    xposed_hook,
+                    has_before_hook,
+                    has_after_hook
+                )
+
+                if has_before_hook and hasattr(method := getattr(xposed_hook, PluginsConstants.Xposed.BEFORE_HOOKED_METHOD, None), PluginsConstants.Xposed.HOOK_FILTERS):
+                    java_callback_instance.setBeforeHookedFilters(cast_to_array_list(getattr(method, PluginsConstants.Xposed.HOOK_FILTERS), xposed_hook))
+                if has_after_hook and hasattr(method := getattr(xposed_hook, PluginsConstants.Xposed.AFTER_HOOKED_METHOD, None), PluginsConstants.Xposed.HOOK_FILTERS):
+                    java_callback_instance.setAfterHookedFilters(cast_to_array_list(getattr(method, PluginsConstants.Xposed.HOOK_FILTERS), xposed_hook))
+            elif hasattr(xposed_hook, PluginsConstants.Xposed.REPLACE_HOOKED_METHOD):
+                if priority is not None:
+                    java_callback_instance = PyMethodReplacement(self.id, xposed_hook, priority)
+                else:
+                    java_callback_instance = PyMethodReplacement(self.id, xposed_hook)
+            elif (
+                    callable(getattr(xposed_hook, PluginsConstants.Xposed.BEFORE_HOOKED_METHOD, None))
+                    or callable(getattr(xposed_hook, PluginsConstants.Xposed.AFTER_HOOKED_METHOD, None))
+            ):
+                before_method = getattr(xposed_hook, PluginsConstants.Xposed.BEFORE_HOOKED_METHOD, None)
+                after_method = getattr(xposed_hook, PluginsConstants.Xposed.AFTER_HOOKED_METHOD, None)
+                has_before_hook = callable(before_method)
+                has_after_hook = callable(after_method)
+                java_callback_instance = create_method_hook(
+                    xposed_hook,
+                    has_before_hook,
+                    has_after_hook
+                )
+
+                if has_before_hook and hasattr(before_method, PluginsConstants.Xposed.HOOK_FILTERS):
+                    java_callback_instance.setBeforeHookedFilters(cast_to_array_list(getattr(before_method, PluginsConstants.Xposed.HOOK_FILTERS), xposed_hook))
+                if has_after_hook and hasattr(after_method, PluginsConstants.Xposed.HOOK_FILTERS):
+                    java_callback_instance.setAfterHookedFilters(cast_to_array_list(getattr(after_method, PluginsConstants.Xposed.HOOK_FILTERS), xposed_hook))
+        elif (before or after) and (not before or isinstance(before, Callable)) and (not after or isinstance(after, Callable)):
+            base_hook = BaseHook(self, before=before, after=after, before_filters=before_filters, after_filters=after_filters)
+            java_callback_instance = create_method_hook(base_hook, bool(before), bool(after))
+
+            if before_filters:
+                java_callback_instance.setBeforeHookedFilters(cast_to_array_list(getattr(base_hook.before_hooked_method, PluginsConstants.Xposed.HOOK_FILTERS), base_hook))
+            if after_filters:
+                java_callback_instance.setAfterHookedFilters(cast_to_array_list(getattr(base_hook.after_hooked_method, PluginsConstants.Xposed.HOOK_FILTERS), base_hook))
+        else:
+            raise TypeError("xposed_hook or before or after cannot be None")
+
+        return java_callback_instance
+
+    @final
+    @_while_plugin_active
+    def hook_method(
+            self,
+            method_or_constructor: Member,
+            xposed_hook: Optional[Any] = None,
+            priority: Optional[int] = None,
+            *,
+            before: Optional[Callable] = None,
+            after: Optional[Callable] = None,
+            before_filters: Optional[List[Any]] = None,
+            after_filters: Optional[List[Any]] = None
+    ) -> Optional[XC_MethodHook.Unhook]:
+        _sdk_version.Z.c()
+        
+        if xposed_hook is None and before is None and after is None:
+            raise TypeError("xposed_hook or before or after cannot be None")
+
+        unhook = None
         try:
-            from log_utils import _reset_plugin_logger
+            java_callback_instance = self.__get_java_callback_instance(
+                xposed_hook, priority, before=before, after=after,
+                before_filters=before_filters, after_filters=after_filters
+            )
+            if java_callback_instance is not None:
+                unhook = XposedBridge.hookMethod(method_or_constructor, java_callback_instance)
+                PluginsController.getInstance().addXposedHook(self.id, unhook)
+                return unhook
+            else:
+                self.log(f"Could not determine hook type for {type(xposed_hook or before or after).__name__}.")
+                return None
 
-            _reset_plugin_logger(self.id)
-        except Exception:
-            pass
-
-    # client
-    def client(self, account=None):
-        from client_utils import AccountClient, get_hook_account
-        if account is None:
-            account = get_hook_account()
-        return AccountClient(account)
-
-    # event hooks (plugins override; return HookResult)
-    def pre_request_hook(self, request_name, account, request):
-        return HookResult()
-
-    def post_request_hook(self, request_name, account, response, error):
-        return HookResult()
-
-    def on_update_hook(self, update_name, account, update):
-        return HookResult()
-
-    def on_updates_hook(self, container_name, account, updates):
-        return HookResult()
-
-    def on_send_message_hook(self, account, params):
-        return HookResult()
-
-    # hook registration
-    def add_hook(self, name, match_substring=False, priority=0):
-        try:
-            PluginsController.getInstance().addEventHook(self.id, name, bool(match_substring), int(priority))
-        except Exception:
-            pass
-
-    def add_on_send_message_hook(self, priority=0):
-        self.add_hook("send_message_hook", False, priority)
-
-    def remove_hook(self, name):
-        try:
-            PluginsController.getInstance().removeEventHook(self.id, name)
-        except Exception:
-            pass
-
-    # xposed method hooks
-    def hook_method(self, method_or_constructor, xposed_hook=None, priority=0, *,
-                    before=None, after=None, before_filters=None, after_filters=None):
-        callback = xposed_hook
-        if callback is None:
-            callback = BaseHook(self, before=before, after=after,
-                                before_filters=before_filters, after_filters=after_filters)
-        return _install_hook(self.id, method_or_constructor, callback, priority)
-
-    def hook_all_methods(self, hook_class, method_name, xposed_hook=None, priority=0, *,
-                         before=None, after=None, before_filters=None, after_filters=None):
-        callback = xposed_hook
-        if callback is None:
-            callback = BaseHook(self, before=before, after=after,
-                                before_filters=before_filters, after_filters=after_filters)
-        unhooks = []
-        try:
-            methods = hook_class.getDeclaredMethods()
-            for i in range(len(methods)):
-                method = methods[i]
-                if method.getName() == method_name:
-                    try:
-                        method.setAccessible(True)
-                    except Exception:
-                        pass
-                    unhook = self.hook_method(method, callback, priority,
-                                              before=before, after=after,
-                                              before_filters=before_filters, after_filters=after_filters)
-                    if unhook is not None:
-                        unhooks.append(unhook)
         except Exception as e:
-            self.log("hook_all_methods(%s) failed: %s" % (method_name, e))
-        return unhooks
+            self.log(f"Error while hooking method {method_or_constructor.getName()}: {e}")
+            if unhook is not None:
+                self.log("An error occurred after the hook was created, attempting to unhook it immediately.")
+                unhook.unhook()
+            return None
 
-    def hook_all_constructors(self, hook_class, xposed_hook=None, priority=0, *,
-                              before=None, after=None, before_filters=None, after_filters=None):
-        callback = xposed_hook
-        if callback is None:
-            callback = BaseHook(self, before=before, after=after,
-                                before_filters=before_filters, after_filters=after_filters)
-        unhooks = []
+    @final
+    @_while_plugin_active
+    def hook_all_methods(
+            self,
+            hook_class: Class,
+            method_name: str,
+            xposed_hook: Optional[Any] = None,
+            priority: Optional[int] = None,
+            *,
+            before: Optional[Callable] = None,
+            after: Optional[Callable] = None,
+            before_filters: Optional[List[Any]] = None,
+            after_filters: Optional[List[Any]] = None
+    ) -> Optional[List[XC_MethodHook.Unhook]]:
+        _sdk_version.Z.c()
+        
+        if xposed_hook is None and before is None and after is None:
+            raise TypeError("xposed_hook or before or after cannot be None")
+
+        if method_name is None:
+            raise TypeError("method_name cannot be None")
+
         try:
-            constructors = hook_class.getConstructors()
-            for i in range(len(constructors)):
-                constructor = constructors[i]
-                try:
-                    constructor.setAccessible(True)
-                except Exception:
-                    pass
-                unhook = self.hook_method(constructor, callback, priority,
-                                          before=before, after=after,
-                                          before_filters=before_filters, after_filters=after_filters)
-                if unhook is not None:
-                    unhooks.append(unhook)
+            java_callback_instance = self.__get_java_callback_instance(
+                xposed_hook, priority, before=before, after=after,
+                before_filters=before_filters, after_filters=after_filters
+            )
+            if java_callback_instance is not None:
+                unhooks = XposedBridge.hookAllMethods(hook_class, method_name, java_callback_instance)
+                if not unhooks:
+                    return None
+
+                PluginsController.getInstance().addXposedHooks(self.id, ArrayList(unhooks.stream().toList()))
+                return list(unhooks.toArray())
+            else:
+                self.log(f"Could not determine hook type for {type(xposed_hook or before or after).__name__}.")
+                return None
         except Exception as e:
-            self.log("hook_all_constructors failed: %s" % e)
-        return unhooks
+            self.log(f"Error while hooking class methods with name {method_name} for {hook_class.getName()}: {e}")
+            return None
+
+    @final
+    @_while_plugin_active
+    def hook_all_constructors(
+            self,
+            hook_class: Class,
+            xposed_hook: Optional[Any] = None,
+            priority: Optional[int] = None,
+            *,
+            before: Optional[Callable] = None,
+            after: Optional[Callable] = None,
+            before_filters: Optional[List[Any]] = None,
+            after_filters: Optional[List[Any]] = None
+    ) -> Optional[List[XC_MethodHook.Unhook]]:
+        _sdk_version.Z.c()
+        
+        if xposed_hook is None and before is None and after is None:
+            raise TypeError("xposed_hook or before or after cannot be None")
+
+        try:
+            java_callback_instance = self.__get_java_callback_instance(
+                xposed_hook, priority, before=before, after=after,
+                before_filters=before_filters, after_filters=after_filters
+            )
+            if java_callback_instance is not None:
+                unhooks = XposedBridge.hookAllConstructors(hook_class, java_callback_instance)
+                if not unhooks:
+                    return None
+
+                PluginsController.getInstance().addXposedHooks(self.id, ArrayList(unhooks.stream().toList()))
+                return list(unhooks.toArray())
+            else:
+                self.log(f"Could not determine hook type for {type(xposed_hook or before or after).__name__}.")
+                return None
+        except Exception as e:
+            self.log(f"Error while hooking class constructors for {hook_class.getName()}: {e}")
+            return None
+
+    @final
+    def unhook_method(self, unhook: XC_MethodHook.Unhook):
+        PluginsController.getInstance().removeXposedHook(self.id, unhook)
 
     def _partial_targets_missing(self, kind: str, **targets) -> bool:
         missing = [name for name, value in targets.items() if value is None]
@@ -654,6 +958,7 @@ class BasePlugin:
 
     def _install_partial(self, target, callback: Callable, priority: Optional[int],
                          param_types: List[Any], result_type: Any, description: str):
+        _sdk_version.Z.c()
         if callback is None:
             raise TypeError("callback cannot be None")
         api = _partial_api()
@@ -668,6 +973,8 @@ class BasePlugin:
         PluginsController.getInstance().addPartialHook(self.id, handle)
         return handle
 
+    @final
+    @_while_plugin_active
     def hook_call_site(self, in_method: Member, callee: Member, callback: Callable[[PartialChain], Any],
                        occurrence: int = -1, priority: Optional[int] = None):
         """Intercepts calls to `callee` made from inside `in_method` only.
@@ -681,6 +988,8 @@ class BasePlugin:
         return self._install_partial(target, callback, priority, list(callee.getParameterTypes()),
                                      callee.getReturnType(), f"{callee.getName()} in {in_method.getName()}")
 
+    @final
+    @_while_plugin_active
     def hook_field_read(self, in_method: Member, field: Any, callback: Callable[[PartialChain], Any],
                         occurrence: int = -1, priority: Optional[int] = None):
         """Intercepts reads of `field` inside `in_method`; `proceed()` returns the stored value."""
@@ -690,6 +999,8 @@ class BasePlugin:
         return self._install_partial(target, callback, priority, [], field.getType(),
                                      f"reads of {field.getName()} in {in_method.getName()}")
 
+    @final
+    @_while_plugin_active
     def hook_field_write(self, in_method: Member, field: Any, callback: Callable[[PartialChain], Any],
                          occurrence: int = -1, priority: Optional[int] = None):
         """Intercepts writes of `field` inside `in_method`; `proceed(value)` stores a different value,
@@ -700,6 +1011,8 @@ class BasePlugin:
         return self._install_partial(target, callback, priority, [field.getType()], None,
                                      f"writes of {field.getName()} in {in_method.getName()}")
 
+    @final
+    @_while_plugin_active
     def hook_string_constant(self, in_method: Member, text: str, callback: Callable[[PartialChain], Any],
                              occurrence: int = -1, priority: Optional[int] = None):
         """Replaces the string literal `text` inside `in_method` with what the callback returns."""
@@ -707,10 +1020,12 @@ class BasePlugin:
             return None
         api = _partial_api()
         target = api["HookTarget"].instruction(in_method, api["InstructionMatcher"].constString(text, occurrence))
-        string_class = jclass("java.lang.Class").forName("java.lang.String")
+        string_class = Class.forName("java.lang.String")
         return self._install_partial(target, callback, priority, [string_class], string_class,
                                      f"\"{text}\" in {in_method.getName()}")
 
+    @final
+    @_while_plugin_active
     def hook_return_value(self, in_method: Member, callback: Callable[[PartialChain], Any],
                           occurrence: int = -1, priority: Optional[int] = None):
         """Filters the values returned by the return instructions of `in_method`."""
@@ -722,76 +1037,64 @@ class BasePlugin:
         return self._install_partial(target, callback, priority, [return_type], return_type,
                                      f"returns of {in_method.getName()}")
 
+    @final
     def unhook_partial(self, handle):
         PluginsController.getInstance().removePartialHook(self.id, handle)
 
-    def unhook_method(self, unhook):
-        if unhook is None:
-            return
-        try:
-            PluginsController.getInstance().removeXposedHook(self.id, unhook)
-        except Exception:
-            pass
+    @property
+    def logger(self) -> Logger:
+        custom = self.__dict__.get("_custom_logger")
+        if custom is not None:
+            return custom
+        plugin_id = getattr(self, "id", "")
+        if plugin_id:
+            return _plugin_logger(plugin_id)
+        return Logger(f"plugin.{type(self).__name__}")
 
-    # menu items
-    def add_menu_item(self, menu_item_data):
-        try:
-            return PluginsController.getInstance().addMenuItem(self.id, menu_item_data)
-        except Exception:
+    @logger.setter
+    def logger(self, value):
+        self.__dict__["_custom_logger"] = value
+
+    @final
+    def log(self, message: str):
+        log(f"[{self.id}] {message}")
+        _sdk_version.Z.c()
+
+    @final
+    def client(self, account: Optional[int] = None) -> "AccountClient":
+        from client_utils import get_client
+        return get_client(account)
+
+    @final
+    @_while_plugin_active
+    def add_menu_item(self, menu_item_data: MenuItemData) -> Optional[str]:
+        _sdk_version.Z.c()
+        if not self.id or self.error_message or not menu_item_data:
             return None
 
-    def remove_menu_item(self, item_id):
+        try:
+            new_item_id = PluginsController.getInstance().addMenuItem(self.id, {
+                PluginsConstants.MenuItemProperties.MENU_TYPE: menu_item_data.menu_type.value,
+                PluginsConstants.MenuItemProperties.TEXT: menu_item_data.text,
+                PluginsConstants.MenuItemProperties.ON_CLICK: menu_item_data.on_click,
+                PluginsConstants.MenuItemProperties.ITEM_ID: menu_item_data.item_id,
+                PluginsConstants.MenuItemProperties.ICON: menu_item_data.icon,
+                PluginsConstants.MenuItemProperties.SUBTEXT: menu_item_data.subtext,
+                PluginsConstants.MenuItemProperties.CONDITION: menu_item_data.condition,
+                PluginsConstants.MenuItemProperties.PRIORITY: menu_item_data.priority,
+                PluginsConstants.MenuItemProperties.ON_LONG_CLICK: menu_item_data.on_long_click,
+            })
+            return new_item_id if new_item_id else None
+        except Exception as e:
+            self.log(f"Error adding menu item: {e}")
+            return None
+
+    @final
+    def remove_menu_item(self, item_id: str) -> bool:
+        if not self.id or not item_id or self.error_message:
+            return False
         try:
             return PluginsController.getInstance().removeMenuItem(self.id, item_id)
-        except Exception:
-            return False
-
-    # file hooks (delegate to file_utils.FilesController)
-    def add_file_hook(self, file_info):
-        from file_utils import FilesController
-        try:
-            return FilesController.register(file_info)
         except Exception as e:
-            self.log("add_file_hook failed: %s" % e)
-            return None
-
-    def remove_file_hook(self, ext, secret=None):
-        from file_utils import FilesController
-        try:
-            FilesController.unregister(ext, secret)
-            return True
-        except Exception as e:
-            self.log("remove_file_hook failed: %s" % e)
-            return False
-
-    # intent hooks (delegate to intents.IntentsManager)
-    def add_intent_hook(self, info, type):
-        from intents import IntentsManager
-        try:
-            hook_type = str(type).lower()
-            kwargs = {}
-            for key in ("scheme", "host", "path", "required_path_args_names",
-                        "action", "whitelist_flags", "blacklist_flags", "type",
-                        "categories", "priority"):
-                if isinstance(info, dict) and key in info:
-                    kwargs[key] = info[key]
-            callback = info.get("callback") if isinstance(info, dict) else getattr(info, "callback", None)
-            priority = kwargs.pop("priority", 0) or 0
-            if hook_type == "before":
-                return IntentsManager.new_global_before_handler(callback, priority=priority, **kwargs)
-            if hook_type == "after":
-                return IntentsManager.new_global_after_handler(callback, priority=priority, **kwargs)
-            self.log("Could not determine hook type for %s" % type)
-            return None
-        except Exception as e:
-            self.log("add_intent_hook failed: %s" % e)
-            return None
-
-    def remove_intent_hook(self, handler_id):
-        from intents import IntentsManager
-        try:
-            IntentsManager.unhandle(handler_id)
-            return True
-        except Exception as e:
-            self.log("remove_intent_hook failed: %s" % e)
+            self.log(f"Error removing menu item {item_id}: {e}")
             return False

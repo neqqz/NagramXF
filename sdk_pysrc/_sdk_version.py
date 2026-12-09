@@ -10,9 +10,8 @@ from __future__ import annotations
 
 import traceback
 
-from _account_context import _call_account_hook
 
-__version__ = "1.4.9.11"
+__version__ = "1.4.9.12"
 __beta__ = False
 
 version_str = __version__
@@ -41,6 +40,13 @@ class SafeModeImporter:
 
 
 Z = SafeModeImporter.INSTANCE = SafeModeImporter()
+
+
+def _call_account_hook(account, plugin, method, *args):
+    """Java host entry: run a plugin hook inside the account scope of client_utils."""
+    from client_utils import account_scope
+    with account_scope(account if account >= 0 else None):
+        return getattr(plugin, method)(*args)
 
 
 def check_safemode():
