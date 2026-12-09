@@ -122,6 +122,141 @@ public final class ExteraConfig {
         editor.putBoolean("showFeedUnreadCounter", value).apply();
     }
 
+    // Music player (Material 3 style), ported from exteraGram.
+    public static boolean getNewPlayerStyle() {
+        return xyz.nextalone.nagram.NaConfig.INSTANCE.getNewPlayerStyle().Bool();
+    }
+
+    public static boolean getPlayerCoverColors() {
+        loadConfig();
+        return preferences.getBoolean("playerCoverColors", false);
+    }
+
+    public static void setPlayerCoverColors(boolean value) {
+        loadConfig();
+        editor.putBoolean("playerCoverColors", value).apply();
+    }
+
+    public static boolean getPlayerMiniCoverColors() {
+        loadConfig();
+        return preferences.getBoolean("playerMiniCoverColors", false);
+    }
+
+    public static void setPlayerMiniCoverColors(boolean value) {
+        loadConfig();
+        editor.putBoolean("playerMiniCoverColors", value).apply();
+    }
+
+    public static boolean getLyricsOnline() {
+        loadConfig();
+        return preferences.getBoolean("lyricsOnline", false);
+    }
+
+    public static void setLyricsOnline(boolean value) {
+        loadConfig();
+        editor.putBoolean("lyricsOnline", value).apply();
+    }
+
+    public static boolean getPlayerMotionCovers() {
+        loadConfig();
+        return preferences.getBoolean("playerMotionCovers", false);
+    }
+
+    public static void setPlayerMotionCovers(boolean value) {
+        loadConfig();
+        editor.putBoolean("playerMotionCovers", value).apply();
+    }
+
+    public static boolean getPlayerSpotifyCanvas() {
+        loadConfig();
+        return preferences.getBoolean("playerSpotifyCanvas", false);
+    }
+
+    public static void setPlayerSpotifyCanvas(boolean value) {
+        loadConfig();
+        editor.putBoolean("playerSpotifyCanvas", value).apply();
+    }
+
+    public static boolean getPlayerYandexCanvas() {
+        loadConfig();
+        return preferences.getBoolean("playerYandexCanvas", false);
+    }
+
+    public static void setPlayerYandexCanvas(boolean value) {
+        loadConfig();
+        editor.putBoolean("playerYandexCanvas", value).apply();
+    }
+
+    public static boolean getPlayerRhythmBackground() {
+        loadConfig();
+        return preferences.getBoolean("playerRhythmBackground", true);
+    }
+
+    public static void setPlayerRhythmBackground(boolean value) {
+        loadConfig();
+        editor.putBoolean("playerRhythmBackground", value).apply();
+    }
+
+    public static boolean getPlayerParticles() {
+        loadConfig();
+        return preferences.getBoolean("playerParticles", false);
+    }
+
+    public static void setPlayerParticles(boolean value) {
+        loadConfig();
+        editor.putBoolean("playerParticles", value).apply();
+    }
+
+    public static boolean getPlayerSpeedPitch() {
+        loadConfig();
+        return preferences.getBoolean("playerSpeedPitch", false);
+    }
+
+    public static void setPlayerSpeedPitch(boolean value) {
+        loadConfig();
+        editor.putBoolean("playerSpeedPitch", value).apply();
+    }
+
+    public static int getLyricsProgress() {
+        loadConfig();
+        return preferences.getInt("lyricsProgress", 1);
+    }
+
+    public static void setLyricsProgress(int value) {
+        loadConfig();
+        editor.putInt("lyricsProgress", value).apply();
+    }
+
+    public static int getLyricsSubtitle() {
+        loadConfig();
+        return preferences.getInt("lyricsSubtitle", 1);
+    }
+
+    public static void setLyricsSubtitle(int value) {
+        loadConfig();
+        editor.putInt("lyricsSubtitle", value).apply();
+    }
+
+    public static int getPlayerMode() {
+        loadConfig();
+        return preferences.getInt("playerMode", 0);
+    }
+
+    public static void setPlayerMode(int value) {
+        loadConfig();
+        editor.putInt("playerMode", value).apply();
+    }
+
+    public static Set<String> getLyricsProviders() {
+        loadConfig();
+        return new HashSet<>(preferences.getStringSet("lyricsProviders", new HashSet<>(java.util.Arrays.asList("lrclib", "lrcmux"))));
+    }
+
+    public static void setLyricsProviders(Set<String> value) {
+        loadConfig();
+        editor.putStringSet("lyricsProviders", new HashSet<>(value)).apply();
+    }
+
     public static void init() {
         synchronized (sync) {
             if (initialized) {

@@ -33,6 +33,8 @@ public class UItem extends AdapterWithDiffUtils.Item {
     public int id;
     public boolean checked;
     public boolean collapsed;
+    public boolean exteraExpandableSwitch;
+    public View.OnClickListener switchClickCallback;
     public boolean enabled = true;
     public boolean reordering;
     public int pad;
@@ -581,6 +583,13 @@ public class UItem extends AdapterWithDiffUtils.Item {
         item.id = id;
         item.text = text;
         item.animatedText = subText;
+        return item;
+    }
+
+    public static UItem asExteraExpandableSwitch(int id, CharSequence text, CharSequence subText, View.OnClickListener switchClickCallback) {
+        UItem item = asExpandableSwitch(id, text, subText);
+        item.exteraExpandableSwitch = true;
+        item.switchClickCallback = switchClickCallback;
         return item;
     }
 

@@ -775,11 +775,11 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                     if (messageObject.isMusic() || messageObject.isVoice()) {
                         final Activity activity = AndroidUtilities.findActivity(getContext());
                         if (activity instanceof LaunchActivity) {
-                            new AudioPlayerAlert(activity, resourcesProvider).show();
+                            com.exteragram.messenger.player.PlayerLauncher.create(activity, resourcesProvider).show();
                         } else if (fragment != null) {
-                            fragment.showDialog(new AudioPlayerAlert(getContext(), resourcesProvider));
+                            fragment.showDialog(com.exteragram.messenger.player.PlayerLauncher.create(getContext(), resourcesProvider));
                         } else if (AndroidUtilities.isContextSafe(LaunchActivity.instance)) {
-                            new AudioPlayerAlert(LaunchActivity.instance, resourcesProvider).show();
+                            com.exteragram.messenger.player.PlayerLauncher.create(LaunchActivity.instance, resourcesProvider).show();
                         }
                     } else {
                         long dialogId = 0;

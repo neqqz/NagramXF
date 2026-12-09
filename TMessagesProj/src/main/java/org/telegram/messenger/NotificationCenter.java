@@ -336,6 +336,7 @@ public class NotificationCenter {
     public static final int closeOtherAppActivities = totalEvents++;
     public static final int cameraInitied = totalEvents++;
     public static final int didReplacedPhotoInMemCache = totalEvents++;
+    public static int playerColorsChanged = totalEvents++;
     public static final int didSetNewTheme = totalEvents++;
     public static final int themeListUpdated = totalEvents++;
     public static final int didApplyNewTheme = totalEvents++;

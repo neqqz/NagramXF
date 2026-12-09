@@ -1153,8 +1153,12 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                         switchCell.hideCollapseArrow();
                     } else {
                         switchCell.setCollapseArrow(item.animatedText.toString(), item.collapsed, () -> {
-                            item.clickCallback.onClick(switchCell);
+                            (item.exteraExpandableSwitch ? item.switchClickCallback : item.clickCallback).onClick(switchCell);
                         });
+                        if (item.exteraExpandableSwitch) {
+                            switchCell.getCheckBox().setColors(Theme.key_switchTrack, Theme.key_switchTrackChecked, Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundWhite);
+                            switchCell.getCheckBox().setDrawIconType(0);
+                        }
                     }
                 }
                 break;

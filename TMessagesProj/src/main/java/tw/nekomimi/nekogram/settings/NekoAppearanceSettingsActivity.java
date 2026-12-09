@@ -89,6 +89,7 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
     }, null));
     private final AbstractConfigCell wavySeekBarRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getWavySeekBar()));
     private final AbstractConfigCell playerCoverColorsRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getPlayerCoverColors()));
+    private final AbstractConfigCell newPlayerStyleRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getNewPlayerStyle()));
     private final AbstractConfigCell iconPacksRow = cellGroup.appendCell(new ConfigCellText("IconPacks", () ->
             tw.nekomimi.nekogram.ui.icons.IconPackStore.showManageDialog(getParentActivity())));
     private final AbstractConfigCell iconPackInstallRow = cellGroup.appendCell(new ConfigCellText("IconPackFromFile", () ->

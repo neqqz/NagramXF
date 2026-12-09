@@ -10268,7 +10268,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (!sameList) {
             MediaController.getInstance().playMessage(savedMusicList.list.get(0));
         }
-        showDialog(new AudioPlayerAlert(getContext(), getResourceProvider()));
+        showDialog(com.exteragram.messenger.player.PlayerLauncher.create(getContext(), getResourceProvider()));
     }
 
     private void updateMusicViewState() {

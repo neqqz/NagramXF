@@ -1534,9 +1534,13 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     }
 
     public void setPlaybackSpeed(float speed) {
+        setPlaybackSpeed(speed, false);
+    }
+
+    public void setPlaybackSpeed(float speed, boolean changePitch) {
         try {
             if (player != null) {
-                player.setPlaybackParameters(new PlaybackParameters(speed, speed > 1.0f ? 0.98f : 1.0f));
+                player.setPlaybackParameters(new PlaybackParameters(speed, changePitch ? speed : speed > 1.0f ? 0.98f : 1.0f));
             }
         } catch (Exception ignore) {}
     }

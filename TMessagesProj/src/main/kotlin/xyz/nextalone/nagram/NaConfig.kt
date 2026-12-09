@@ -1605,6 +1605,12 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
+    val newPlayerStyle =
+        addConfig(
+            "NewPlayerStyle",
+            ConfigItem.configTypeBool,
+            false
+        )
     val playerCoverColors =
         addConfig(
             "PlayerCoverColors",

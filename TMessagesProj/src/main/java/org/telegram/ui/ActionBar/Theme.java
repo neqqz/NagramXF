@@ -6313,6 +6313,10 @@ public class Theme {
         return currentTheme == currentNightTheme;
     }
 
+    public static boolean isCurrentThemeMonet() {
+        return currentTheme != null && currentTheme.isMonet();
+    }
+
     public static boolean isCurrentThemeDark() {
         return currentTheme.isDark();
     }

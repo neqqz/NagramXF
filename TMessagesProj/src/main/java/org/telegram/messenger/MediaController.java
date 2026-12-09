@@ -8,6 +8,7 @@
 
 package org.telegram.messenger;
 
+import com.exteragram.messenger.ExteraConfig;
 import static org.telegram.ui.PhotoViewer.getTempFileAbsolutePath;
 
 import android.Manifest;
@@ -3487,7 +3488,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             }
         }
         if (audioPlayer != null) {
-            audioPlayer.setPlaybackSpeed(Math.round(speed * 10f) / 10f);
+            audioPlayer.setPlaybackSpeed(Math.round(speed * 10f) / 10f, ExteraConfig.getNewPlayerStyle() && ExteraConfig.getPlayerSpeedPitch());
         } else if (videoPlayer != null) {
             videoPlayer.setPlaybackSpeed(Math.round(speed * 10f) / 10f);
         }
@@ -4075,7 +4076,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                         shouldSavePositionForCurrentAudio = name;
                     }
                     if (Math.abs(currentPlaybackSpeed - 1.0f) > 0.001f) {
-                        audioPlayer.setPlaybackSpeed(Math.round(currentPlaybackSpeed * 10f) / 10f);
+                        audioPlayer.setPlaybackSpeed(Math.round(currentPlaybackSpeed * 10f) / 10f, ExteraConfig.getNewPlayerStyle() && ExteraConfig.getPlayerSpeedPitch());
                     }
                     audioInfo = null;
                     if (!saved) {
@@ -4096,7 +4097,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                         }
                         shouldSavePositionForCurrentAudio = name;
                         if (Math.abs(currentMusicPlaybackSpeed - 1.0f) > 0.001f) {
-                            audioPlayer.setPlaybackSpeed(Math.round(currentMusicPlaybackSpeed * 10f) / 10f);
+                            audioPlayer.setPlaybackSpeed(Math.round(currentMusicPlaybackSpeed * 10f) / 10f, ExteraConfig.getNewPlayerStyle() && ExteraConfig.getPlayerSpeedPitch());
                         }
                     }
                 }
