@@ -29,3 +29,6 @@
 -keepclasseswithmembers class com.exteragram.hook.** {
     native <methods>;
 }
+
+# plugins SDK hooks IntentsController.handleIntent by reflection
+-keep class com.exteragram.messenger.utils.IntentsController { *; }
