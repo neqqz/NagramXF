@@ -459,6 +459,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private MessagesController.SavedMusicList savedMusicList;
     private ProfileMusicView musicView;
     private NowPlayingCardData nowPlayingCardData;
+    private NowPlayingCardData savedMusicCardData;
+    private long savedMusicCardId;
     private boolean nowPlayingPollingActive;
     private int nowPlayingRequestId;
     private int musicViewMode;
@@ -10142,6 +10144,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             if (nowPlayingCardData != null) {
                 nowPlayingCardData = null;
                 updateListAnimated(false);
+                refreshNowPlayingRow();
             }
             updateMusicViewState();
             return;
@@ -10157,7 +10160,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             if (finalDto == null) {
                 if (nowPlayingCardData != null) {
                     nowPlayingCardData = null;
-                    if (nowPlayingRow >= 0) updateListAnimated(false);
+                    if (nowPlayingRow >= 0) {
+                        updateListAnimated(false);
+                        refreshNowPlayingRow();
+                    }
                 }
                 scheduleNowPlayingPolling();
                 return;
@@ -10171,8 +10177,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     return;
                 }
                 nowPlayingCardData = cardData;
-                if (nowPlayingRow < 0) updateListAnimated(false);
-                else refreshNowPlayingRow();
+                updateListAnimated(false);
+                refreshNowPlayingRow();
                 scheduleNowPlayingPolling();
             });
         };
@@ -10182,6 +10188,38 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         } else {
             LocalNowPlayingController.getCurrentTrack(trackCallback);
         }
+    }
+
+    /** The profile track as a card; colors arrive later, once the cover is loaded. */
+    private void updateSavedMusicCard() {
+        TLRPC.Document music = userInfo != null && (imageUpdater == null || myProfile) ? userInfo.saved_music : null;
+        long id = music == null ? 0 : music.id;
+        if (id == savedMusicCardId) {
+            return;
+        }
+        savedMusicCardId = id;
+        savedMusicCardData = null;
+        if (music == null) {
+            return;
+        }
+        CharSequence title = ProfileMusicView.getTitle(music);
+        CharSequence author = ProfileMusicView.getAuthor(music);
+        NowPlayingDTO dto = new NowPlayingDTO(title == null ? getString(R.string.AudioUnknownTitle) : title.toString(),
+                author == null ? null : Collections.singletonList(author.toString()),
+                null, null, null, null, true, null, "TELEGRAM", null);
+        TLRPC.PhotoSize thumb = FileLoader.getClosestPhotoSizeWithSize(music.thumbs, 1000);
+        ImageLocation cover = thumb == null ? null : ImageLocation.getForDocument(thumb, music);
+        TLRPC.User user = getMessagesController().getUser(userId);
+        long emoji = user != null && user.profile_color != null ? user.profile_color.background_emoji_id : 0;
+        savedMusicCardData = new NowPlayingCardData(dto, null, null, null, cover, emoji);
+        NowPlayingCardData.create(dto, cover, data -> {
+            if (savedMusicCardId != id) {
+                return;
+            }
+            data.setUserEmoji(emoji);
+            savedMusicCardData = data;
+            refreshNowPlayingRow();
+        });
     }
 
     private void refreshNowPlayingRow() {
@@ -11479,8 +11517,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             TLRPC.User user = getMessagesController().getUser(userId);
             boolean showNowPlaying = (shouldShowLocalNowPlaying() || shouldShowRemoteNowPlaying())
                 && nowPlayingCardData != null;
-            if (userInfo != null && userInfo.saved_music != null && (imageUpdater == null || myProfile)) {
-                hasMusic = true;
+            // the card replaces the header pill; the pill stays only while a live track occupies the card
+            updateSavedMusicCard();
+            if (savedMusicCardData != null) {
+                hasMusic = showNowPlaying;
+                showNowPlaying = true;
             }
 
             if (emptyRow < 0 && emptyRow2 < 0) {
@@ -15152,8 +15193,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 case VIEW_TYPE_MUSIC:
                     break;
                 case VIEW_TYPE_NOW_PLAYING:
-                    if (holder.itemView instanceof NowPlayingCard && nowPlayingCardData != null) {
-                        ((NowPlayingCard) holder.itemView).set(nowPlayingCardData);
+                    NowPlayingCardData cardData = (shouldShowLocalNowPlaying() || shouldShowRemoteNowPlaying())
+                            && nowPlayingCardData != null ? nowPlayingCardData : savedMusicCardData;
+                    if (holder.itemView instanceof NowPlayingCard && cardData != null) {
+                        ((NowPlayingCard) holder.itemView).set(cardData);
                     }
                     break;
                 case VIEW_TYPE_VERSION:

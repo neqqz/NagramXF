@@ -48,6 +48,10 @@ public final class NowPlayingCardData {
         if (coverUrl != null && coverUrl.length() != 0) {
             imageLocation = ImageLocation.getForPath(coverUrl);
         }
+        create(nowPlayingDTO, imageLocation, callback);
+    }
+
+    public static void create(final NowPlayingDTO nowPlayingDTO, final ImageLocation imageLocation, final Callback callback) {
         if (imageLocation == null) {
             AndroidUtilities.runOnUIThread(() ->
                 callback.onDataLoaded(new NowPlayingCardData(nowPlayingDTO, null, null, null, null, 0L)));
