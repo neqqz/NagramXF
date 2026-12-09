@@ -399,6 +399,9 @@
     <string name="FeedSwitchToOfficialNews">Переключить на официальные News</string>
     <string name="FeedSwitchToCustom">Переключить на свою ленту</string>
     <string name="IconPacks">Паки иконок</string>
+    <string name="IconPackFromFile">Установить пак иконок из файла</string>
+    <string name="PillFromFile">Установить пилл из файла</string>
+    <string name="PackImportWrongType">Выбери файл .pill или .icons</string>
     <string name="IconPackInstallConfirm">Установить этот пак иконок?</string>
     <string name="IconPackInstall">Установить</string>
     <string name="IconPackRestart">перезапустите приложение</string>

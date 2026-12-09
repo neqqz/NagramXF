@@ -91,6 +91,8 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
     private final AbstractConfigCell playerCoverColorsRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getPlayerCoverColors()));
     private final AbstractConfigCell iconPacksRow = cellGroup.appendCell(new ConfigCellText("IconPacks", () ->
             tw.nekomimi.nekogram.ui.icons.IconPackStore.showManageDialog(getParentActivity())));
+    private final AbstractConfigCell iconPackInstallRow = cellGroup.appendCell(new ConfigCellText("IconPackFromFile", () ->
+            tw.nekomimi.nekogram.helpers.PackImport.pick(this)));
     private final AbstractConfigCell switchStyleRow = cellGroup.appendCell(new ConfigCellSelectBox("SwitchStyle", NaConfig.INSTANCE.getSwitchStyle(), new String[]{
             getString(R.string.Default),
             getString(R.string.StyleMaterialDesign3),
@@ -168,6 +170,8 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
             new ConfigCellTextCheckIcon(null, "PillStack", getString(R.string.PillStackPills), R.drawable.ic_ab_search, false, () ->
                     presentFragment(new com.exteragram.messenger.pillstack.ui.PillStackPreferencesActivity()))
     );
+    private final AbstractConfigCell pillInstallRow = cellGroup.appendCell(new ConfigCellText("PillFromFile", () ->
+            tw.nekomimi.nekogram.helpers.PackImport.pick(this)));
     private final AbstractConfigCell dividerFolder = cellGroup.appendCell(new ConfigCellDivider());
 
     // Blur
@@ -453,6 +457,12 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
             parentLayout.rebuildFragments(flags);
             layoutManager.onRestoreInstanceState(recyclerViewState);
         }
+    }
+
+    @Override
+    public void onActivityResultFragment(int requestCode, int resultCode, android.content.Intent data) {
+        tw.nekomimi.nekogram.helpers.PackImport.onResult(this, requestCode, resultCode, data);
+        super.onActivityResultFragment(requestCode, resultCode, data);
     }
 
     private class ListAdapter extends BaseListAdapter {

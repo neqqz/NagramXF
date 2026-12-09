@@ -326,6 +326,9 @@
     <string name="FeedSwitchToOfficialNews">Switch to Telegram News</string>
     <string name="FeedSwitchToCustom">Switch to Custom Feed</string>
     <string name="IconPacks">Icon packs</string>
+    <string name="IconPackFromFile">Install icon pack from file</string>
+    <string name="PillFromFile">Install pill from file</string>
+    <string name="PackImportWrongType">Choose a .pill or .icons file</string>
     <string name="IconPackInstallConfirm">Install this icon pack?</string>
     <string name="IconPackInstall">Install</string>
     <string name="IconPackRestart">restart the app to apply</string>
