@@ -1,314 +1,317 @@
-"""markdown_utils — parse Telegram-style Markdown into ``TLRPC.MessageEntity``.
+# This is the source code of the exteraGram plugins SDK.
+#
+# We do not and cannot prevent the use of our code,
+# but be respectful and credit the original author.
+#
+# Copyright @exteraGram, 2022-2026
+#
+# Licensed under the GNU GPL v. 3 or later, with the additional terms
+# in ADDITIONAL_TERMS.md at the root of the repository.
 
-``parse_markdown(markdown)`` returns a ``ParsedMessage`` with:
+import _sdk_version
+_sdk_version.Z.c()
 
-- ``.text``     — plain text (markers stripped), UTF-16 offset space
-- ``.entities`` — list of ``RawEntity``; each has ``.to_tlrpc_object()``
-
-Supported inline markup (Telegram client flavour):
-
-    **bold**  __italic__  ~~strikethrough~~  ||spoiler||  `code`
-    ```code```  [text](url)  ![alt](tg://emoji?id=123)
-"""
-from __future__ import annotations
-
-from dataclasses import dataclass, field
+import re
+from dataclasses import dataclass
 from enum import Enum
+from typing import List, Tuple, Optional
 
-from java import jclass
+from org.telegram.tgnet import TLRPC
 
-TLRPC = jclass("org.telegram.tgnet.TLRPC")
+__all__ = ["parse_markdown"]
 
 
 class TLEntityType(Enum):
-    CODE = "code"
-    PRE = "pre"
-    STRIKETHROUGH = "strikethrough"
-    TEXT_LINK = "text_link"
-    BOLD = "bold"
-    ITALIC = "italic"
-    UNDERLINE = "underline"
-    SPOILER = "spoiler"
-    CUSTOM_EMOJI = "custom_emoji"
-    BLOCKQUOTE = "blockquote"
-
-
-_TLRPC_ENTITY_MAP = {
-    TLEntityType.BOLD: "TL_messageEntityBold",
-    TLEntityType.ITALIC: "TL_messageEntityItalic",
-    TLEntityType.UNDERLINE: "TL_messageEntityUnderline",
-    TLEntityType.STRIKETHROUGH: "TL_messageEntityStrike",
-    TLEntityType.SPOILER: "TL_messageEntitySpoiler",
-    TLEntityType.CODE: "TL_messageEntityCode",
-    TLEntityType.PRE: "TL_messageEntityPre",
-    TLEntityType.TEXT_LINK: "TL_messageEntityTextUrl",
-    TLEntityType.CUSTOM_EMOJI: "TL_messageEntityCustomEmoji",
-    TLEntityType.BLOCKQUOTE: "TL_messageEntityBlockquote",
-}
+    CODE = 'code'
+    PRE = 'pre'
+    STRIKETHROUGH = 'strikethrough'
+    TEXT_LINK = 'text_link'
+    BOLD = 'bold'
+    ITALIC = 'italic'
+    UNDERLINE = 'underline'
+    SPOILER = 'spoiler'
+    CUSTOM_EMOJI = 'custom_emoji'
 
 
 @dataclass
 class RawEntity:
+    """
+    An object representing the TLRPC message entity. Contains offset, length, and
+    other optional parameters. Must be converted to a TLRPC object using
+    ``RawEntity.to_tlrpc_object()`` before sending.
+    """
     type: TLEntityType
-    offset: int = 0
-    length: int = 0
-    url: str = None
-    language: str = None
-    document_id: int = None
-    collapsed: bool = None
+    offset: int
+    length: int
+    language: Optional[str] = None
+    url: Optional[str] = None
+    document_id: Optional[int] = None
 
     def to_tlrpc_object(self):
-        cls_name = _TLRPC_ENTITY_MAP.get(self.type)
-        if cls_name is None:
-            return None
-        obj = getattr(TLRPC, cls_name)()
-        obj.offset = self.offset
-        obj.length = self.length
-        if self.type == TLEntityType.TEXT_LINK and self.url is not None:
-            obj.url = self.url
-        elif self.type == TLEntityType.PRE and self.language:
-            obj.language = self.language
-        elif self.type == TLEntityType.CUSTOM_EMOJI and self.document_id is not None:
-            obj.document_id = self.document_id
-        elif self.type == TLEntityType.BLOCKQUOTE and self.collapsed is not None:
-            obj.collapsed = self.collapsed
-        return obj
+        entity = TLRPC_ENTITIES_MAP[self.type]()
+        entity.offset = self.offset
+        entity.length = self.length
+        if self.language is not None: entity.language = self.language
+        if self.url is not None: entity.url = self.url
+        if self.document_id is not None: entity.document_id = self.document_id
+        return entity
 
 
 @dataclass
 class ParsedMessage:
-    text: str = ""
-    entities: list = field(default_factory=list)
+    """
+    An object containing the final message text and a list of RawEntity objects.
+    """
+    text: str
+    entities: Tuple[RawEntity, ...]
 
 
-def to_utf16_len(s):
-    """Length of *s* in UTF-16 code units (Telegram entity offsets use this)."""
-    if not s:
-        return 0
-    return len(s.encode("utf-16-le")) // 2
+def count_chars_until(string: str, stop_chars: str, start_index: int = 0) -> int:
+    """
+    Returns the number of characters in 'string' (starting at 'start_index')
+    until any character from 'stop_chars' is encountered.
+    """
+    for index, char in enumerate(string[start_index:], start=start_index):
+        if char in stop_chars:
+            return index - start_index
+    return len(string) - start_index
 
 
-def count_chars_until(string, stop_chars, start_index):
-    """Number of UTF-16 code units from *start_index* until a stop char."""
-    if string is None:
-        return 0
-    idx = start_index
-    while idx < len(string):
-        if string[idx] in stop_chars:
+def to_utf16_len(s: str) -> int:
+    return len(s.encode('utf-16-le')) // 2
+
+def parse_markdown(markdown: str) -> ParsedMessage:
+    """
+    :raises SyntaxError: when encountered incorrect markdown syntax
+    """
+    markdown = markdown.replace("\r\n", "\n").strip()
+    message = ""
+    message_len = 0
+    python_entities: List[RawEntity] = []
+    offset = 0
+    stack = []
+
+    stop_chars = '*_~`[]|!\\'
+
+    def flush_text_to_message(text_to_flush: str):
+        nonlocal message, message_len
+        message += text_to_flush
+        message_len += len(text_to_flush)
+
+    while offset < len(markdown):
+        n = count_chars_until(markdown, stop_chars, offset)
+        plain_text_segment = markdown[offset: offset + n]
+        offset += n
+
+        flush_text_to_message(plain_text_segment)
+
+        if offset == len(markdown):
             break
-        idx += 1
-    return to_utf16_len(string[start_index:idx])
 
+        marker_char = markdown[offset]
+        offset += 1
+        next_char_in_markdown = markdown[offset] if offset < len(markdown) else ''
 
-def _match_token(s, i):
-    """Return (type, content_start, content_end, extra) for markup at index i, or None."""
-    n = len(s)
-
-    if s.startswith("**", i):
-        close = s.find("**", i + 2)
-        if close != -1 and close != i + 2:
-            return (TLEntityType.BOLD, i + 2, close, None)
-
-    if s.startswith("__", i):
-        close = s.find("__", i + 2)
-        if close != -1 and close != i + 2:
-            return (TLEntityType.UNDERLINE, i + 2, close, None)
-
-    if s.startswith("~~", i):
-        close = s.find("~~", i + 2)
-        if close != -1 and close != i + 2:
-            return (TLEntityType.STRIKETHROUGH, i + 2, close, None)
-
-    if s.startswith("||", i):
-        close = s.find("||", i + 2)
-        if close != -1 and close != i + 2:
-            return (TLEntityType.SPOILER, i + 2, close, None)
-
-    if s.startswith("![", i):
-        link = _match_link(s, i, len("!["))
-        if link is not None:
-            inner_start, inner_end, url = link
-            emoji_id = None
-            if url and url.startswith("tg://emoji?id="):
-                try:
-                    emoji_id = int(url[len("tg://emoji?id="):])
-                except Exception:
-                    emoji_id = None
-            if emoji_id is not None:
-                return (TLEntityType.CUSTOM_EMOJI, inner_start, inner_end, emoji_id)
-
-    if s.startswith("[", i):
-        link = _match_link(s, i, 1)
-        if link is not None:
-            inner_start, inner_end, url = link
-            return (TLEntityType.TEXT_LINK, inner_start, inner_end, url)
-
-    if s.startswith("`", i):
-        close = s.find("`", i + 1)
-        if close != -1 and close != i + 1:
-            return (TLEntityType.CODE, i + 1, close, None)
-
-    # Single-char markers: *bold* / _italic_ / ~strikethrough~
-    # A marker is only treated as markup if it is not followed/preceded by the same
-    # char (i.e. not part of **, __, ~~ which were handled above) and has a closing pair.
-    for marker, etype in (("*", TLEntityType.BOLD),
-                          ("_", TLEntityType.ITALIC),
-                          ("~", TLEntityType.STRIKETHROUGH)):
-        if s.startswith(marker, i):
-            if i + 1 < n and s[i + 1] == marker:
-                continue  # part of a doubled marker already handled (or plain text)
-            close = s.find(marker, i + 1)
-            if close == -1 or close == i + 1:
-                continue
-            return (etype, i + 1, close, None)
-
-    return None
-
-
-def _match_link(s, i, prefix_len):
-    """For ``[text](url)`` or ``![alt](url)`` starting at i (after ``[``/``![``)."""
-    close_bracket = s.find("]", i + prefix_len)
-    if close_bracket == -1:
-        return None
-    if close_bracket + 1 >= len(s) or s[close_bracket + 1] != "(":
-        return None
-    close_paren = s.find(")", close_bracket + 2)
-    if close_paren == -1:
-        return None
-    inner_start = i + prefix_len
-    inner_end = close_bracket
-    url = s[close_bracket + 2:close_paren]
-    return (inner_start, inner_end, url)
-
-
-def parse_markdown(markdown):
-    """Parse *markdown* into a ``ParsedMessage`` (UTF-16 offsets)."""
-    if not markdown:
-        return ParsedMessage("", [])
-
-    # Line-level blockquote handling: "> text" and "**> text" (expandable).
-    # The body is parsed inline by the token scanner below; here we only strip
-    # the prefix and record the BLOCKQUOTE entity range for each quote line.
-    quote_ranges = []  # (start_utf16, end_utf16, collapsed)
-    has_quotes = False
-    for raw in markdown.splitlines(True):
-        stripped = raw.lstrip("\ufeff")
-        if stripped.startswith("**> ") or stripped.startswith("**>"):
-            has_quotes = True
-        elif stripped.startswith("> "):
-            has_quotes = True
-    if has_quotes:
-        out_lines = []
-        running_offset = 0
-        for raw in markdown.splitlines(True):
-            stripped = raw.lstrip("\ufeff")
-            collapsed = False
-            if stripped.startswith("**> "):
-                collapsed = True
-                stripped = stripped[4:]
-            elif stripped.startswith("**>"):
-                collapsed = True
-                stripped = stripped[3:]
-            elif stripped.startswith("> "):
-                stripped = stripped[2:]
-            elif stripped.startswith(">"):
-                stripped = stripped[1:]
-            if collapsed or raw.lstrip("\ufeff").startswith((">", "**>")):
-                start = to_utf16_len("".join(out_lines))
-                out_lines.append(stripped)
-                end = to_utf16_len("".join(out_lines))
-                if end > start:
-                    quote_ranges.append((start, end, collapsed))
+        if marker_char == '\\':
+            if next_char_in_markdown:
+                flush_text_to_message(next_char_in_markdown)
+                offset += 1
             else:
-                out_lines.append(raw)
-        markdown = "".join(out_lines)
-
-    text_parts = []
-    entities = []
-    i = 0
-    n = len(markdown)
-    plain = []
-
-    def flush_plain():
-        if plain:
-            text_parts.append("".join(plain))
-            plain.clear()
-
-    while i < n:
-        # fenced code block
-        if markdown.startswith("```", i):
-            close = markdown.find("```", i + 3)
-            if close != -1:
-                flush_plain()
-                content = markdown[i + 3:close]
-                language = None
-                nl = content.find("\n")
-                if nl != -1:
-                    first = content[:nl].strip()
-                    if first:
-                        language = first
-                    content = content[nl + 1:]
-                content = content.rstrip("\n")
-                offset = to_utf16_len("".join(text_parts))
-                length = to_utf16_len(content)
-                text_parts.append(content)
-                entities.append(RawEntity(TLEntityType.PRE, offset, length, language=language))
-                i = close + 3
-                continue
-
-        token = _match_token(markdown, i)
-        if token is not None:
-            kind, content_start, content_end, extra = token
-            flush_plain()
-            content = markdown[content_start:content_end]
-            offset = to_utf16_len("".join(text_parts))
-            length = to_utf16_len(content)
-            text_parts.append(content)
-            _emit_entity(kind, extra, offset, length, entities)
-            # closing marker length
-            if kind == TLEntityType.TEXT_LINK or kind == TLEntityType.CUSTOM_EMOJI:
-                close_paren = markdown.find(")", content_end)
-                i = (close_paren + 1) if close_paren != -1 else content_end + 2
-            else:
-                opener = markdown[i]
-                doubled = (opener in ("*", "_", "~")) and (i + 1 < n and markdown[i + 1] == opener)
-                if opener in ("*", "_", "~") and not doubled:
-                    i = content_end + 1  # single-char closing marker
-                else:
-                    i = content_end + _closing_len(kind)
+                flush_text_to_message(marker_char)
             continue
 
-        plain.append(markdown[i])
-        i += 1
+        if marker_char == '[':
+            _py_link_text_start_in_message = message_len
+            _link_text = ""
+            _markdown_offset_at_link_text_start = offset
 
-    flush_plain()
-    for start, end, collapsed in quote_ranges:
-        entities.append(RawEntity(TLEntityType.BLOCKQUOTE, start, end - start, collapsed=collapsed))
-    entities.sort(key=lambda e: (e.offset, e.length))
-    return ParsedMessage("".join(text_parts), entities)
+            while offset < len(markdown) and markdown[offset] != ']':
+                if markdown[offset] == '\\' and offset + 1 < len(markdown):
+                    _link_text += markdown[offset + 1]
+                    offset += 2
+                else:
+                    _link_text += markdown[offset]
+                    offset += 1
+
+            if offset >= len(markdown) or markdown[offset] != ']' or \
+                    offset + 1 >= len(markdown) or markdown[offset + 1] != '(':
+                flush_text_to_message(marker_char)
+                offset = _markdown_offset_at_link_text_start
+                continue
+
+            offset += 2
+            _url_or_doc_id = ""
+            _markdown_offset_at_url_start = offset
+            while offset < len(markdown) and markdown[offset] != ')':
+                if markdown[offset] == '\\' and offset + 1 < len(markdown):
+                    _url_or_doc_id += markdown[offset + 1]
+                    offset += 2
+                else:
+                    _url_or_doc_id += markdown[offset]
+                    offset += 1
+
+            if offset >= len(markdown) or markdown[offset] != ')':
+                flush_text_to_message(marker_char + _link_text + "]" + "(")
+                offset = _markdown_offset_at_url_start
+                continue
+
+            offset += 1
+
+            flush_text_to_message(_link_text)
+            _py_link_text_len = len(_link_text)
+
+            if _url_or_doc_id.isdigit() and _py_link_text_len > 0:
+                doc_id = int(_url_or_doc_id)
+                python_entities.append(RawEntity(type=TLEntityType.CUSTOM_EMOJI,
+                                                 offset=_py_link_text_start_in_message,
+                                                 length=_py_link_text_len,
+                                                 document_id=doc_id))
+            elif _py_link_text_len > 0:
+                python_entities.append(RawEntity(type=TLEntityType.TEXT_LINK,
+                                                 offset=_py_link_text_start_in_message,
+                                                 length=_py_link_text_len,
+                                                 url=_url_or_doc_id))
+            continue
+
+        if marker_char == '`':
+            start_offset = offset - 1
+            fence_len = 1
+            while offset < len(markdown) and markdown[offset] == '`':
+                fence_len += 1
+                offset += 1
+
+            token = '`' * fence_len
+            language = None
+
+            if fence_len >= 3:
+                lang_match = re.match(r'([^\s\n]+)', markdown[offset:])
+                if lang_match:
+                    language = lang_match.group(1)
+                    offset += len(language)
+                if offset < len(markdown) and markdown[offset] == '\n':
+                    offset += 1
+
+            code_content_start_offset_in_markdown = offset
+            pos_close_search_start = offset
+            pos_close = -1
+
+            while True:
+                _pos_close_candidate = markdown.find(token, pos_close_search_start)
+                if _pos_close_candidate == -1:
+                    raise ValueError(f"Unclosed {token} opened near offset {start_offset}!")
+
+                pos_close = _pos_close_candidate
+                break
+
+            code_piece = markdown[code_content_start_offset_in_markdown: pos_close]
+
+            _py_code_start_in_message = message_len
+            flush_text_to_message(code_piece)
+
+            trimmed_py_len = len(code_piece)
+            for i in reversed(range(len(code_piece))):
+                if code_piece[i] not in (' ', '\r', '\n'):
+                    break
+                trimmed_py_len -= 1
+
+            if trimmed_py_len > 0:
+                entity_type = TLEntityType.PRE if fence_len >= 3 else TLEntityType.CODE
+                python_entities.append(RawEntity(type=entity_type,
+                                                 offset=_py_code_start_in_message,
+                                                 length=trimmed_py_len,
+                                                 language=language))
+
+            offset = pos_close + len(token)
+            continue
+
+        current_marker_string = marker_char
+        if marker_char == '_' and next_char_in_markdown == '_':
+            current_marker_string = '__'
+            offset += 1
+        elif marker_char == '|' and next_char_in_markdown == '|':
+            current_marker_string = '||'
+            offset += 1
+
+        stackable_entity_map = {
+            '*': TLEntityType.BOLD,
+            '_': TLEntityType.ITALIC,
+            '__': TLEntityType.UNDERLINE,
+            '~': TLEntityType.STRIKETHROUGH,
+            '||': TLEntityType.SPOILER
+        }
+
+        if current_marker_string in stackable_entity_map:
+            if current_marker_string == '_' and re.search(r'@\w+$', message):
+                flush_text_to_message(current_marker_string)
+                continue
+
+            if stack and stack[-1][0] == current_marker_string:
+                _, _py_entity_start_in_message = stack.pop()
+                entity_type = stackable_entity_map[current_marker_string]
+
+                py_content_actual = message[_py_entity_start_in_message:message_len]
+                py_length_real = len(py_content_actual)
+                for i in reversed(range(len(py_content_actual))):
+                    if py_content_actual[i] not in (' ', '\r', '\n'):
+                        break
+                    py_length_real -= 1
+
+                if py_length_real > 0:
+                    python_entities.append(RawEntity(type=entity_type,
+                                                     offset=_py_entity_start_in_message,
+                                                     length=py_length_real))
+            else:
+                stack.append((current_marker_string, message_len))
+        else:
+            flush_text_to_message(current_marker_string)
+
+    if stack:
+        open_markers_info = ", ".join(
+            f"'{marker_str}' at message offset {start_pos}" for marker_str, start_pos in stack)
+        raise ValueError(f"Found unclosed markdown elements: {open_markers_info}")
+
+    final_entities: List[RawEntity] = []
+
+    python_entities.sort(key=lambda x: x.offset)
+
+    if not python_entities:
+        return ParsedMessage(text=message, entities=tuple())
+
+    current_py_offset = 0
+    current_utf16_offset = 0
+
+    for py_entity in python_entities:
+        segment_before = message[current_py_offset : py_entity.offset]
+        utf16_step = to_utf16_len(segment_before)
+
+        start_utf16 = current_utf16_offset + utf16_step
+
+        entity_text = message[py_entity.offset : py_entity.offset + py_entity.length]
+        length_utf16 = to_utf16_len(entity_text)
+
+        final_entities.append(RawEntity(
+            type=py_entity.type,
+            offset=start_utf16,
+            length=length_utf16,
+            language=py_entity.language,
+            url=py_entity.url,
+            document_id=py_entity.document_id
+        ))
+
+        current_utf16_offset = start_utf16 + length_utf16
+        current_py_offset = py_entity.offset + py_entity.length
+
+    return ParsedMessage(text=message, entities=tuple(final_entities))
 
 
-def _closing_len(kind):
-    return len(_CLOSING.get(kind, ""))
-
-
-_CLOSING = {
-    TLEntityType.BOLD: "**",
-    TLEntityType.ITALIC: "__",
-    TLEntityType.UNDERLINE: "__",
-    TLEntityType.STRIKETHROUGH: "~~",
-    TLEntityType.SPOILER: "||",
-    TLEntityType.CODE: "`",
-    TLEntityType.PRE: "```",
+TLRPC_ENTITIES_MAP = {
+    TLEntityType.CODE: TLRPC.TL_messageEntityCode,
+    TLEntityType.PRE: TLRPC.TL_messageEntityPre,
+    TLEntityType.STRIKETHROUGH: TLRPC.TL_messageEntityStrike,
+    TLEntityType.TEXT_LINK: TLRPC.TL_messageEntityTextUrl,
+    TLEntityType.BOLD: TLRPC.TL_messageEntityBold,
+    TLEntityType.ITALIC: TLRPC.TL_messageEntityItalic,
+    TLEntityType.UNDERLINE: TLRPC.TL_messageEntityUnderline,
+    TLEntityType.SPOILER: TLRPC.TL_messageEntitySpoiler,
+    TLEntityType.CUSTOM_EMOJI: TLRPC.TL_messageEntityCustomEmoji,
 }
-
-
-def _emit_entity(kind, extra, offset, length, entities):
-    if kind == TLEntityType.TEXT_LINK:
-        entities.append(RawEntity(kind, offset, length, url=extra))
-    elif kind == TLEntityType.CUSTOM_EMOJI:
-        entities.append(RawEntity(kind, offset, length, document_id=extra))
-    elif kind == TLEntityType.UNDERLINE:
-        entities.append(RawEntity(kind, offset, length))
-    else:
-        entities.append(RawEntity(kind, offset, length))

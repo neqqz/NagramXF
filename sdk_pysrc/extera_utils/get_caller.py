@@ -1,142 +1,101 @@
-"""extera_utils.get_caller — utilities for finding the calling plugin's ID.
-
-Resolves a plugin ID from the Python call stack so the SDK can attribute
-operations to the correct plugin.
-"""
-
-from __future__ import annotations
-
-import sys
-import inspect
-import pathlib
-from typing import Optional
+# This is the source code of the exteraGram plugins SDK.
+#
+# We do not and cannot prevent the use of our code,
+# but be respectful and credit the original author.
+#
+# Copyright @exteraGram, 2022-2026
+#
+# Licensed under the GNU GPL v. 3 or later, with the additional terms
+# in ADDITIONAL_TERMS.md at the root of the repository.
 
 import _sdk_version
+_sdk_version.Z.c()
 
-# Plugin modules are imported under this namespace; the SDK resolves a plugin
-# id by taking the path component right after the namespace marker.
-ELYX_PLUGIN_NAMESPACE = "elyx_plugins"
+import inspect
+import os
 
-# SDK-version gating.
-_enabled = True
-
-
-def enable():
-    global _enabled
-    _enabled = True
+ELYX_PLUGIN_NAMESPACE = "ElyxPlugins"
 
 
-def disable():
-    global _enabled
-    _enabled = False
+def _get_callable_location(fn):
+    target = fn
+    seen = set()
 
+    for _ in range(5):
+        if target is None or id(target) in seen:
+            break
+        seen.add(id(target))
 
-def isenabled() -> bool:
-    return _enabled
+        code = getattr(target, "__code__", None)
+        if code is not None:
+            return (
+                code.co_filename,
+                code.co_name,
+                code.co_firstlineno,
+                getattr(target, "__module__", ""),
+            )
 
+        next_target = getattr(target, "__wrapped__", None)
+        if next_target is None:
+            next_target = getattr(target, "__func__", None)
+        if next_target is None:
+            next_target = getattr(target, "func", None)
+        if next_target is None:
+            next_target = getattr(type(target), "__call__", None)
+        target = next_target
 
-def _ArORAVb(path_parts, namespace_index: int) -> Optional[str]:
-    """Return the module component right after the namespace marker."""
-    if namespace_index + 1 < len(path_parts):
-        return path_parts[namespace_index + 1]
     return None
 
 
-def _format_location(filename: str, lineno: int, function: str) -> str:
-    """Format a code location as a human-readable string."""
-    return f"{filename}:{lineno} in {function}()"
+def _plugin_id_from_location(filename, module_name=""):
+    module_parts = str(module_name).split(".")
+    if len(module_parts) > 1 and module_parts[0] == ELYX_PLUGIN_NAMESPACE:
+        return module_parts[1]
 
-
-def _get_callable_location(depth: int = 2) -> str:
-    """Get the filename of the caller at the given stack depth."""
-    frame = sys._getframe(depth)
-    return frame.f_code.co_filename
-
-
-def wduiQ(module_name: str) -> Optional[str]:
-    """Extract a plugin id from a fully-qualified module name.
-
-    Modules are imported under the ELYX_PLUGIN_NAMESPACE package, e.g.
-    ``elyx_plugins.<plugin_id>.main``; the first segment after the
-    namespace is the plugin id.
-    """
-    if not module_name:
-        return None
-    module_parts = module_name.split(".")
+    path_parts = str(filename).replace("\\", "/").split("/")
     try:
-        namespace_index = module_parts.index(ELYX_PLUGIN_NAMESPACE)
+        namespace_index = path_parts.index(ELYX_PLUGIN_NAMESPACE)
+        if namespace_index + 1 < len(path_parts):
+            return path_parts[namespace_index + 1]
     except ValueError:
-        return None
-    return _ArORAVb(module_parts, namespace_index)
+        pass
+
+    return os.path.splitext(os.path.basename(str(filename)))[0]
 
 
-def _plugin_id_from_location(filename: str) -> Optional[str]:
-    """Extract a plugin ID from a filename path.
+def _format_location(filename, function, lineno, module_name=""):
+    plugin_id = _plugin_id_from_location(filename, module_name)
+    return f"[{os.path.basename(str(filename))}:{function}:{lineno}] ", plugin_id
 
-    Plugin files are located under plugins/<plugin_id>/... or inside the
-    ELYX_PLUGIN_NAMESPACE package directory. This extracts the plugin_id
-    component.
-    """
+
+def get_plugin_id(fn=None):
     try:
-        path = pathlib.Path(filename)
-        path_parts = path.parts
-        # Find "plugins" in the path and return the next component
-        for i, part in enumerate(path_parts):
-            if part == "plugins" and i + 1 < len(path_parts):
-                next_target = path_parts[i + 1]
-                return next_target
-        # Try to extract from the elyx_plugins namespace
-        for i, part in enumerate(path_parts):
-            if part == ELYX_PLUGIN_NAMESPACE and i + 1 < len(path_parts):
-                next_target = path_parts[i + 1]
-                return next_target
+        location = _get_callable_location(fn)
+    except Exception:
+        location = None
+    if location is not None:
+        return _format_location(*location)
+
+    frame = None
+    caller_frame = None
+
+    try:
+        frame = inspect.currentframe()
+        if frame and frame.f_back:
+            caller_frame = frame.f_back.f_back
+
+        if caller_frame:
+            code = caller_frame.f_code
+            return _format_location(
+                code.co_filename,
+                code.co_name,
+                caller_frame.f_lineno,
+                caller_frame.f_globals.get("__name__", ""),
+            )
     except Exception:
         pass
-    return None
+    finally:
+        del frame
+        del caller_frame
 
-
-def get_plugin_id(depth: int = 2) -> Optional[str]:
-    """Get the plugin ID of the calling plugin.
-
-    Walks the call stack to find the first frame that belongs to a plugin,
-    then extracts the plugin ID from the filename or module name.
-    """
-    if not isenabled():
-        return None
-    try:
-        currentframe = sys._getframe(depth)
-        caller_frame = currentframe
-        while caller_frame is not None:
-            module_name = caller_frame.f_globals.get("__name__", "")
-            plugin_id = wduiQ(module_name)
-            if plugin_id is not None:
-                return plugin_id
-            filename = caller_frame.f_code.co_filename
-            plugin_id = _plugin_id_from_location(filename)
-            if plugin_id is not None:
-                return plugin_id
-            caller_frame = caller_frame.f_back
-    except Exception:
-        pass
-    return None
-
-
-def get_caller_plugin_id(depth: int = 2) -> Optional[str]:
-    """Alias of get_plugin_id."""
-    return get_plugin_id(depth + 1)
-
-
-def _plugin_id_from_basename(filename: str) -> Optional[str]:
-    """Extract a plugin id from a plugin file's basename."""
-    try:
-        basename = pathlib.Path(filename).name
-        target = pathlib.Path(basename).suffix
-        if target != ".py":
-            return None
-        value = pathlib.Path(basename).stem
-        return value or None
-    except Exception:
-        return None
-
-
-_next = lambda i: i + 1  # noqa: E731
+    return "", ""

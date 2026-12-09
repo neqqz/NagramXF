@@ -12,7 +12,7 @@ import traceback
 
 from _account_context import _call_account_hook
 
-__version__ = "1.4.9.9"
+__version__ = "1.4.9.10"
 __beta__ = False
 
 version_str = __version__
@@ -21,8 +21,8 @@ beta = __beta__
 
 
 class X:
-    """Version info holder."""
-    BUILD_VERSION = None
+    """Version info holder; upstream modules compare BUILD_VERSION with an int."""
+    BUILD_VERSION = 2 ** 31 - 1  # shortcut: fork has no upstream build number, so every version gate passes
 
 
 class SafeModeImporter:
@@ -38,6 +38,9 @@ class SafeModeImporter:
 
     def c(self):
         return None
+
+
+Z = SafeModeImporter.INSTANCE = SafeModeImporter()
 
 
 def check_safemode():

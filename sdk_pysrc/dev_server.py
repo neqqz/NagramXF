@@ -1,431 +1,608 @@
-"""dev_server — plugin development server over a local TCP socket.
+# This is the source code of the exteraGram plugins SDK.
+#
+# We do not and cannot prevent the use of our code,
+# but be respectful and credit the original author.
+#
+# Copyright @exteraGram, 2022-2026
+#
+# Licensed under the GNU GPL v. 3 or later, with the additional terms
+# in ADDITIONAL_TERMS.md at the root of the repository.
 
-A JSON-over-TCP server on ``DEFAULT_PORT`` (42690) that accepts a
-command per line/JSON-object and replies with a JSON response.  Supported
-commands (dispatched by the ``action`` field):
+import _sdk_version
+_sdk_version.Z.c()
 
-* ``ping``
-* ``get_plugins``
-* ``enable_plugin`` / ``disable_plugin``
-* ``reload_plugin``
-* ``write_plugin``
-* ``remove_plugin``
-* ``start_debugger`` / ``stop_debugger``
-
-The app only calls ``DevServer.start_server()`` / ``DevServer.stop_server()``;
-everything else happens on a background daemon thread.
-"""
-from __future__ import annotations
-
+import enum
 import json
 import os
 import shutil
 import socket
+import struct
 import sys
 import tempfile
 import threading
+from typing import Dict, Any, Optional, Callable
 import traceback
 
-from java import jclass
+from com.exteragram.messenger.plugins import PluginsController
+from org.telegram.messenger import FileLoader, Utilities
 
-from android_utils import log as _log
+from android_utils import run_on_ui_thread, log
+from base_plugin import BasePlugin, AppEvent
+from log_utils import _set_dev_mode
 
-PluginsController = jclass("com.exteragram.messenger.plugins.PluginsController")
-PythonPluginsEngine = jclass("com.exteragram.messenger.plugins.PythonPluginsEngine")
-Utilities = jclass("org.telegram.messenger.Utilities")
-FileLog = jclass("org.telegram.messenger.FileLog")
+from java import dynamic_proxy
 
+class DebuggerPlatform(enum.Enum):
+    PyCharm = "pycharm"
+    VSCode = "vscode"
 
-class Callback:
-    def __init__(self, fn):
+class Callback(dynamic_proxy(Utilities.Callback)):
+    def __init__(self, fn: Callable[[Any], None]):
+        super().__init__()
         self._fn = fn
 
     def run(self, arg):
-        if self._fn is not None:
+        try:
             self._fn(arg)
+        except:
+            log(f"Error running callback: {traceback.format_exc()}")
 
 
-class DebuggerEventListener:
-    def __init__(self, host, port, platform):
+class DebuggerEventListener(BasePlugin):
+    def __init__(self, host: str, port: int, platform: DebuggerPlatform):
+        super().__init__()
+
+        self.id = "debugger_event_listener"
+        self.name = "Debugger Event Listener"
+        self.enabled = True
+        self.initialized = True
+
         self.host = host
         self.port = port
         self.platform = platform
 
-    def app_event(self, *args, **kwargs):
-        pass
+    def on_app_event(self, event_type: str):
+        if self.platform != DebuggerPlatform.PyCharm:
+            return
 
-    def on_app_event(self, event_type):
-        pass
+        if event_type == AppEvent.PAUSE:
+            DevServer.stop_remote_debugging(self.platform)
+        elif event_type == AppEvent.RESUME:
+            DevServer.setup_remote_debugging(self.host, self.port, self.platform)
 
 
 class DevServer:
-    DEFAULT_HOST = ""
-    DEFAULT_PORT = 42690
-    BUFFER_SIZE = 4096
+    SOCKET_NAME = "exteragram_devserver"
+    ADB_UIDS = (0, 2000)
     SOCKET_TIMEOUT = 600
-    PYCHARM_DEBUGGER_DIR = None
+    BUFFER_SIZE = 4096
 
+    PYCHARM_DEBUGGER_DIR = os.path.join(
+        FileLoader.getDirectory(FileLoader.MEDIA_DIR_FILES).getAbsolutePath(),
+        "debugger",
+        "pydevd-pycharm.egg",
+    )
+
+    _server_thread: Optional[threading.Thread] = None
+    _server_socket: Optional[socket.socket] = None
     _is_running = False
-    _server_socket = None
-    _server_thread = None
     _active_debugging = False
     _active_platform = None
 
-    # ---- lifecycle ---------------------------------------------------------
-
-    @classmethod
-    def start_server(cls, host=DEFAULT_HOST, port=DEFAULT_PORT):
-        if cls._is_running:
-            if cls._server_thread is not None and cls._server_thread.is_alive():
-                _log("Dev server already running on %s:%d" % (host, port))
-                return
-        cls._is_running = True
-        cls._server_thread = threading.Thread(
-            target=cls._server_thread_function,
-            args=(host, port),
-            name="plugins-dev-server",
-            daemon=True,
-        )
-        cls._server_thread.start()
-        _log("Dev server started in background thread on %s:%d" % (host, port))
-
-    @classmethod
-    def stop_server(cls):
-        if not cls._is_running:
-            return
-        cls._is_running = False
-        if cls._active_debugging:
-            if cls._active_platform is not None:
-                try:
-                    cls.stop_remote_debugging(cls._active_platform)
-                except Exception:
-                    pass
-        if cls._server_socket is not None:
-            try:
-                cls._server_socket.close()
-            except Exception as e:
-                _log("Error closing server socket: %s" % e)
-            cls._server_socket = None
-
-    # ---- server thread -----------------------------------------------------
-
-    @classmethod
-    def _server_thread_function(cls, host, port):
-        server_socket = None
-        try:
-            server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            server_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            server_socket.bind((host, port))
-            server_socket.listen(5)
-            cls._server_socket = server_socket
-            _log("Dev server listening on %s:%d" % (host, port))
-            while cls._is_running:
-                try:
-                    client_socket, client_address = server_socket.accept()
-                    _log("Accepted connection from %s" % str(client_address))
-                    cls._handle_client(client_socket)
-                except Exception as e:
-                    if cls._is_running:
-                        _log("Accept error: %s" % e)
-        except Exception as e:
-            _log("Server error: %s" % e)
-        finally:
-            cls._is_running = False
-            cls._server_socket = None
-            if server_socket is not None:
-                try:
-                    server_socket.close()
-                except Exception:
-                    pass
-
-    @classmethod
-    def _handle_client(cls, client_socket):
-        buffer = b""
-        try:
-            client_socket.settimeout(cls.SOCKET_TIMEOUT)
-            while cls._is_running:
-                try:
-                    data = client_socket.recv(cls.BUFFER_SIZE)
-                except socket.timeout:
-                    break
-                except Exception:
-                    break
-                if not data:
-                    break
-                buffer += data
-                buffer = cls._process_buffer(buffer, client_socket)
-        except Exception as e:
-            _log("Error handling client: %s" % e)
-        finally:
-            try:
-                client_socket.close()
-            except Exception:
-                pass
-
-    @classmethod
-    def _process_buffer(cls, buffer, client_socket):
-        data = buffer
-        while True:
-            if isinstance(data, bytes):
-                try:
-                    decoded = data.decode("utf-8")
-                except Exception:
-                    return data
-            else:
-                decoded = data
-            stripped = decoded.lstrip()
-            if not stripped:
-                return b""
-            try:
-                json_obj, end_pos = json.JSONDecoder().raw_decode(stripped)
-            except Exception:
-                # Incomplete JSON: wait for more bytes.
-                return data
-            try:
-                cls._process_command(json_obj, client_socket)
-            except Exception as e:
-                _log("Error processing command: %s" % e)
-            remaining = stripped[end_pos:]
-            if not remaining.lstrip():
-                return b""
-            data = remaining.encode("utf-8")
-
-    # ---- command dispatch --------------------------------------------------
-
-    @classmethod
-    def _process_command(cls, command, client_socket):
-        if not isinstance(command, dict):
-            return
-        action = command.get("@")
-        request_id = command.get("#")
-        _log("Received command: %s" % action)
-        result = None
-        try:
-            if action == "ping":
-                result = cls._handle_ping(command)
-            elif action == "get_plugins":
-                result = cls._handle_get_plugins(command)
-            elif action == "enable_plugin":
-                result = cls._handle_enable_plugin(command)
-            elif action == "disable_plugin":
-                result = cls._handle_disable_plugin(command)
-            elif action == "reload_plugin":
-                result = cls._handle_reload_plugin(command)
-            elif action == "write_plugin":
-                result = cls._handle_write_plugin(command)
-            elif action == "remove_plugin":
-                result = cls._handle_remove_plugin(command)
-            elif action == "start_debugger":
-                result = cls._handle_start_debugger(command)
-            elif action == "stop_debugger":
-                result = cls._handle_stop_debugger(command)
-            else:
-                _log("Unknown action: %s" % action)
-                result = {"success": False, "error": "Unknown action: %s" % action}
-        except Exception as e:
-            traceback.print_exc()
-            result = {"success": False, "error": str(e)}
-
-        try:
-            response_data = {"#": request_id}
-            if isinstance(result, dict):
-                response_data.update(result)
-            else:
-                response_data["result"] = result
-            client_socket.sendall(json.dumps(response_data).encode("utf-8"))
-        except Exception as e:
-            _log("Error sending response: %s" % e)
-
-    # ---- command handlers --------------------------------------------------
-
-    @classmethod
-    def _handle_ping(cls, command):
-        return {"pong": True}
-
     @staticmethod
     def _get_plugins_map():
-        plugins = {}
-        try:
-            controller = PluginsController.getInstance()
-            for plugin in controller.plugins.values():
-                plugins[str(plugin.getId())] = {
-                    "id": str(plugin.getId()),
-                    "name": str(plugin.getName()),
-                    "description": str(plugin.getDescription()),
-                    "version": str(plugin.getVersion()),
-                    "author": str(plugin.getAuthor()),
-                    "enabled": bool(plugin.isEnabled()),
-                }
-        except Exception as e:
-            _log("Failed to build plugins map: %s" % e)
-        return plugins
+        return PluginsController.getInstance().plugins
 
     @classmethod
-    def _handle_get_plugins(cls, command):
-        return {"success": True, "plugins": cls._get_plugins_map()}
+    def start_server(cls) -> threading.Thread:
+        if cls._is_running and cls._server_thread and cls._server_thread.is_alive():
+            log(f"Server already running on localabstract:{cls.SOCKET_NAME}")
+            return cls._server_thread
+
+        cls._server_thread = threading.Thread(target=cls._server_thread_function)
+        cls._server_thread.daemon = True
+        cls._server_thread.start()
+        cls._is_running = True
+        _set_dev_mode(True)
+        log(f"Server started in background thread on localabstract:{cls.SOCKET_NAME}")
+        return cls._server_thread
 
     @classmethod
-    def _handle_enable_plugin(cls, command):
-        plugin_id = command.get("plugin_id")
-        if not plugin_id:
-            return {"success": False, "error": "missing plugin_id"}
-        _log("Enabling plugin " + plugin_id)
-        PluginsController.getInstance().setPluginEnabled(plugin_id, True, None)
-        return {"success": True}
+    def stop_server(cls) -> bool:
+        if not cls._is_running:
+            log("Server not running")
+            return False
 
-    @classmethod
-    def _handle_disable_plugin(cls, command):
-        plugin_id = command.get("plugin_id")
-        if not plugin_id:
-            return {"success": False, "error": "missing plugin_id"}
-        _log("Disabling plugin " + plugin_id)
-        PluginsController.getInstance().setPluginEnabled(plugin_id, False, None)
-        return {"success": True}
+        log("Stopping development server...")
 
-    @classmethod
-    def _handle_reload_plugin(cls, command):
-        plugin_id = command.get("plugin_id")
-        if not plugin_id:
-            return {"success": False, "error": "missing plugin_id"}
-        _log("Reloading plugin " + plugin_id)
-        path = cls._reload_plugin(plugin_id)
-        return {"success": path is not None, "plugin_path": path}
+        if cls._active_debugging and cls._active_platform:
+            cls.stop_remote_debugging(cls._active_platform)
 
-    @classmethod
-    def _reload_plugin(cls, plugin_id):
-        controller = PluginsController.getInstance()
-        plugin_path = controller.getPluginPath(plugin_id)
-        if not plugin_path or not os.path.exists(plugin_path):
-            _log("Cannot reload plugin '%s': file not found." % plugin_id)
-            return None
-        try:
-            PythonPluginsEngine.INSTANCE.loadPlugin(str(plugin_id), str(plugin_path))
-            _log("Plugin '%s' reloaded" % plugin_id)
-            return plugin_path
-        except Exception as e:
-            _log("Error during _reload_plugin for '%s': %s" % (plugin_id, e))
-            return None
-
-    @classmethod
-    def _handle_write_plugin(cls, command):
-        content = command.get("content")
-        plugin_id = command.get("plugin_id")
-        if content is None:
-            return {"success": False, "error": "missing content"}
-        try:
-            suffix = ".py"
-            if isinstance(content, dict) and content.get("plugin") is not None:
-                content = content["plugin"]
-            name = str(plugin_id or "plugin").replace(os.sep, "_")
-            with tempfile.NamedTemporaryFile(
-                    prefix="plugin_", suffix=suffix, delete=False) as tmp_file:
-                temp_plugin_path = tmp_file.name
-                if isinstance(content, (bytes, bytearray)):
-                    tmp_file.write(content)
-                else:
-                    tmp_file.write(str(content).encode("utf-8"))
-            _log("Plugin content written to temporary file: %s" % temp_plugin_path)
+        if cls._server_socket:
             try:
-                PythonPluginsEngine.INSTANCE.loadPlugin(str(plugin_id), temp_plugin_path)
-                _log("Plugin '%s' installed/updated via loader" % plugin_id)
+                cls._server_socket.close()
+                cls._server_socket = None
+                log("Server socket closed")
             except Exception as e:
-                _log("Error loading plugin '%s': %s" % (plugin_id, e))
-            return {"success": True, "temp_plugin_path": temp_plugin_path}
-        except Exception as e:
-            _log("Error writing plugin " + str(plugin_id) + ": " + str(e))
-            return {"success": False, "error": str(e)}
+                log(f"Error closing server socket: {e}\n{traceback.format_exc()}")
+
+        cls._is_running = False
+        _set_dev_mode(False)
+
+        engine = PluginsController.getEngines().get("python")
+        debugger_listener = engine.debuggerListener if engine else None
+        if debugger_listener:
+            engine.setDebuggerListener(None)
+
+        log("Development server stopped")
+        return True
 
     @classmethod
-    def _handle_remove_plugin(cls, command):
+    def _server_thread_function(cls):
+        cls._server_socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+
+        try:
+            cls._server_socket.bind(cls._address())
+            cls._server_socket.listen(1)
+            log(f"Server listening on localabstract:{cls.SOCKET_NAME}")
+
+            while cls._is_running:
+                try:
+                    sock = cls._server_socket
+                    if sock is None:
+                        break
+                    sock.settimeout(0.5)
+                    client_socket, _ = sock.accept()
+                    uid = cls._peer_uid(client_socket)
+                    if not cls._is_trusted_peer(uid):
+                        log(f"Rejected connection from uid {uid}")
+                        client_socket.close()
+                        continue
+                    log(f"Accepted connection from uid {uid}")
+                    cls._handle_client(client_socket)
+                except socket.timeout:
+                    continue
+                except Exception as e:
+                    if cls._is_running:
+                        log(f"Accept error: {e}\n{traceback.format_exc()}")
+
+        except Exception as e:
+            log(f"Server error: {e}\n{traceback.format_exc()}")
+        finally:
+            if cls._server_socket:
+                cls._server_socket.close()
+                cls._server_socket = None
+
+            cls._is_running = False
+            log("Server thread terminated")
+
+    @classmethod
+    def _address(cls):
+        return "\0" + cls.SOCKET_NAME
+
+    @staticmethod
+    def _peer_uid(client_socket: socket.socket) -> Optional[int]:
+        try:
+            option = getattr(socket, "SO_PEERCRED", 17)
+            _, uid, _ = struct.unpack("3i", client_socket.getsockopt(socket.SOL_SOCKET, option, struct.calcsize("3i")))
+            return uid
+        except OSError:
+            return None
+
+    @classmethod
+    def _is_trusted_peer(cls, uid: Optional[int]) -> bool:
+        return uid is not None and (uid in cls.ADB_UIDS or uid == os.getuid())
+
+    @classmethod
+    def _handle_client(cls, client_socket: socket.socket):
+        buffer = b""
+
+        try:
+            client_socket.settimeout(cls.SOCKET_TIMEOUT)
+
+            while cls._is_running:
+                data = client_socket.recv(cls.BUFFER_SIZE)
+                if not data:
+                    break
+
+                buffer += data
+                buffer = cls._process_buffer(buffer, client_socket)
+
+        except socket.timeout:
+            log("Connection timed out")
+        except Exception as e:
+            log(f"Error handling client: {e}\n{traceback.format_exc()}")
+        finally:
+            client_socket.close()
+            log("Client connection closed")
+
+    @classmethod
+    def _process_buffer(cls, buffer: bytes, client_socket: socket.socket) -> bytes:
+        buffer_str = buffer.decode("utf-8", errors="replace")
+        pos = 0
+
+        while pos < len(buffer_str):
+            while pos < len(buffer_str) and buffer_str[pos].isspace():
+                pos += 1
+
+            if pos >= len(buffer_str):
+                break
+
+            try:
+                json_obj, end_pos = json.JSONDecoder().raw_decode(buffer_str[pos:])
+                cls._process_command(json_obj, client_socket)
+                pos += end_pos
+            except json.JSONDecodeError:
+                break
+
+        return buffer[len(buffer_str[:pos].encode("utf-8")) :]
+
+    @classmethod
+    def _process_command(cls, command: Dict[str, Any], client_socket: socket.socket):
+        log(f"Received command: {command}")
+        action = command.get("@")
+        request_id = command.get("#")
+
+        handlers = {
+            "get_plugins": cls._handle_get_plugins,
+            "enable_plugin": cls._handle_enable_plugin,
+            "disable_plugin": cls._handle_disable_plugin,
+            "reload_plugin": cls._handle_reload_plugin,
+            "write_plugin": cls._handle_write_plugin,
+            "remove_plugin": cls._handle_remove_plugin,
+            "start_debugger": cls._handle_start_debugger,
+            "stop_debugger": cls._handle_stop_debugger,
+            "ping": cls._handle_ping,
+        }
+
+        handler = handlers.get(action)
+        if handler:
+            result = handler(command) or {}
+        else:
+            log(f"Unknown action: {action}")
+            result = {}
+
+        data = {"#": request_id, **result}
+
+        try:
+            response_data = json.dumps(data).encode("utf-8")
+            client_socket.sendall(response_data)
+            log(f"Sent response for request {request_id}")
+        except Exception as e:
+            log(f"Error sending response: {e}\n{traceback.format_exc()}")
+
+    @classmethod
+    def _handle_get_plugins(cls, command: Dict[str, Any]):
+        result = {}
+        plugins = cls._get_plugins_map()
+        for plugin in plugins.values().toArray():
+            error = plugin.getError()
+            result[plugin.getId()] = {
+                "name": plugin.getName(),
+                "description": plugin.getDescription(),
+                "author": plugin.getAuthor(),
+                "version": plugin.getVersion(),
+                "error": error.getLocalizedMessage() if error else None,
+                "enabled": plugin.isEnabled(),
+            }
+        return result
+
+    @classmethod
+    def _handle_enable_plugin(cls, command: Dict[str, Any]):
         plugin_id = command.get("plugin_id")
         if not plugin_id:
-            return {"success": False, "error": "missing plugin_id"}
-        _log("Removing plugin " + plugin_id)
-        PluginsController.getInstance().deletePlugin(plugin_id, None)
-        return {"success": True}
+            log("Missing plugin_id in enable_plugin command")
+            return {"error": "Missing plugin_id"}
+
+        plugins = cls._get_plugins_map()
+        if not plugins.containsKey(plugin_id):
+            log(f"Plugin {plugin_id} not found")
+            return {"error": "Plugin not found"}
+
+        log(f"Enabling plugin {plugin_id}")
+        run_on_ui_thread(
+            lambda: PluginsController.getInstance().setPluginEnabled(
+                plugin_id, True, None
+            )
+        )
+        return None
 
     @classmethod
-    def _handle_start_debugger(cls, command):
+    def _handle_disable_plugin(cls, command: Dict[str, Any]):
+        plugin_id = command.get("plugin_id")
+        if not plugin_id:
+            log("Missing plugin_id in disable_plugin command")
+            return {"error": "Missing plugin_id"}
+
+        plugins = cls._get_plugins_map()
+        if not plugins.containsKey(plugin_id):
+            log(f"Plugin {plugin_id} not found")
+            return {"error": "Plugin not found"}
+
+        log(f"Disabling plugin {plugin_id}")
+        run_on_ui_thread(
+            lambda: PluginsController.getInstance().setPluginEnabled(
+                plugin_id, False, None
+            )
+        )
+        return None
+
+    @classmethod
+    def _handle_reload_plugin(cls, command: Dict[str, Any]):
+        plugin_id = command.get("plugin_id")
+        if not plugin_id:
+            log("Missing plugin_id in reload_plugin command")
+            return {"error": "Missing plugin_id"}
+
+        plugins = cls._get_plugins_map()
+        if not plugins.containsKey(plugin_id):
+            log(f"Plugin {plugin_id} not found")
+            return {"error": "Plugin not found"}
+
+        log(f"Reloading plugin {plugin_id}")
+        run_on_ui_thread(lambda: cls._reload_plugin(plugin_id))
+        return None
+
+    @classmethod
+    def _handle_write_plugin(cls, command: Dict[str, Any]):
+        plugin_id = command.get("plugin_id")
+        content = command.get("content")
+
+        if not plugin_id or not content:
+            log("Missing plugin_id or content in write_plugin command")
+            return {"error": "Missing plugin_id or content"}
+
+        log(f"Writing plugin {plugin_id}")
+        controller = PluginsController.getInstance()
+
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False, encoding="utf-8") as tmp_file:
+                tmp_file.write(content)
+                tmp_file.flush()
+                os.fsync(tmp_file.fileno())
+                temp_plugin_path = tmp_file.name
+
+            log(f"Plugin content written to temporary file: {temp_plugin_path}")
+
+            def activate():
+                def _callback(error: str):
+                    if os.path.exists(temp_plugin_path):
+                        os.remove(temp_plugin_path)
+
+                    if error:
+                        log(f"Error activating plugin {plugin_id}: {error}")
+                        return
+
+                    plugins = cls._get_plugins_map()
+                    plugin = plugins.get(plugin_id) if plugins else None
+                    if plugin and not plugin.isEnabled():
+                        controller.setPluginEnabled(plugin_id, True, None)
+
+                try:
+                    PluginsController.getEngines().get("python").loadPluginFromFile(temp_plugin_path, None, Callback(_callback))
+                except Exception as e:
+                    log(f"Error activating plugin {plugin_id}: {e}\n{traceback.format_exc()}")
+                    if os.path.exists(temp_plugin_path):
+                        os.remove(temp_plugin_path)
+
+            run_on_ui_thread(activate)
+            log(f"Plugin {plugin_id} written successfully")
+            return None
+        except Exception as e:
+            log(f"Error writing plugin {plugin_id}: {e}\n{traceback.format_exc()}")
+            return {"error": str(e)}
+
+    @classmethod
+    def _handle_remove_plugin(cls, command: Dict[str, Any]):
+        plugin_id = command.get("plugin_id")
+        if not plugin_id:
+            log("Missing plugin_id in remove_plugin command")
+            return {"error": "Missing plugin_id"}
+
+        plugins = cls._get_plugins_map()
+        if not plugins.containsKey(plugin_id):
+            log(f"Plugin {plugin_id} not found")
+            return {"error": "Plugin not found"}
+
+        log(f"Removing plugin {plugin_id}")
+        run_on_ui_thread(
+            lambda: PluginsController.getInstance().deletePlugin(plugin_id, None)
+        )
+        return None
+
+    @classmethod
+    def _handle_start_debugger(cls, command: Dict[str, Any]):
+        if cls._active_debugging:
+            log("Debugger is already active.")
+            return {"status": "already_running"}
+
         host = command.get("host")
         port = command.get("port")
-        platform = command.get("platform")
-        if host is None or port is None or platform is None:
-            return {"success": False, "error": "missing host/port/platform"}
+        platform_str = command.get("platform")
+
+        if not host or not port or not platform_str:
+            log("Missing host, port, or platform in start_debugger command")
+            return {"error": "Missing required parameters"}
+
         try:
-            cls.setup_remote_debugging(host, int(port), str(platform))
-            return {"success": True}
-        except Exception as e:
-            _log("Error setting up remote debugger: %s" % e)
-            return {"success": False, "error": str(e)}
+            platform = DebuggerPlatform(platform_str)
+        except ValueError:
+            log(f"Invalid platform: {platform_str}")
+            return {"error": f"Invalid platform: {platform_str}"}
 
-    @classmethod
-    def _handle_stop_debugger(cls, command):
-        platform = command.get("platform")
-        try:
-            cls.stop_remote_debugging(platform)
-            return {"success": True}
-        except Exception as e:
-            _log("Error stopping remote debugger: %s" % e)
-            return {"success": False, "error": str(e)}
+        log(f"Starting remote debugger on {host}:{port}, platform: {platform}")
+        success = cls.setup_remote_debugging(host, port, platform)
 
-    # ---- remote debugging --------------------------------------------------
-
-    @classmethod
-    def setup_remote_debugging(cls, host, port, platform):
-        platform_str = str(platform).lower()
-        _log("Starting remote debugger on %s:%d, platform: %s" % (host, port, platform))
-        if platform_str == "pycharm":
-            cls._setup_pycharm_remote_debugger(host, port)
-            cls._active_platform = "PyCharm"
-        elif platform_str in ("vscode", "vs_code", "code"):
-            cls._setup_vscode_remote_debugger(host, port)
-            cls._active_platform = "VSCode"
+        if success:
+            listener = DebuggerEventListener(host, port, platform)
+            PluginsController.getEngines().get("python").setDebuggerListener(listener)
+            cls._active_debugging = True
+            cls._active_platform = platform
+            return {"status": "started"}
         else:
-            raise ValueError("Unsupported debugger platform: " + str(platform))
-        cls._active_debugging = True
+            return {"error": "Failed to start debugger"}
 
     @classmethod
-    def stop_remote_debugging(cls, platform):
-        if platform is None and cls._active_platform is None:
-            return
-        platform_str = str(platform or cls._active_platform).lower()
+    def _handle_stop_debugger(cls, command: Dict[str, Any]):
+        log("Stopping remote debugger")
+
+        if not cls._active_debugging:
+            log("Debugger is not active.")
+            return {"status": "not_running"}
+
+        platform_str = command.get("platform")
+        if not platform_str:
+            log("Missing platform in stop_debugger command")
+            return {"error": "Missing platform"}
+
         try:
-            if platform_str in ("pycharm",):
-                cls._stop_pycharm_remote_debugging()
-            elif platform_str in ("vscode", "vs_code", "code"):
-                cls._stop_vscode_remote_debugger()
-        except Exception as e:
-            _log("Error stopping remote debugger: %s" % e)
+            platform = DebuggerPlatform(platform_str)
+        except ValueError:
+            log(f"Invalid platform: {platform_str}")
+            return {"error": f"Invalid platform: {platform_str}"}
+
+        run_on_ui_thread(lambda: cls.stop_remote_debugging(platform))
+
+        PluginsController.getEngines().get("python").setDebuggerListener(None)
+
         cls._active_debugging = False
         cls._active_platform = None
 
-    @classmethod
-    def _setup_pycharm_remote_debugger(cls, host, port):
-        _log("Setting up PyCharm remote debugger on %s:%d" % (host, port))
-        if cls.PYCHARM_DEBUGGER_DIR and os.path.isdir(cls.PYCHARM_DEBUGGER_DIR):
-            if cls.PYCHARM_DEBUGGER_DIR not in sys.path:
-                sys.path.append(cls.PYCHARM_DEBUGGER_DIR)
-        import pydevd_pycharm
-        pydevd_pycharm.settrace(host, port=port, stdoutToServer=True, stderrToServer=True, suspend=False)
+        return {"status": "stopped"}
 
     @classmethod
-    def _setup_vscode_remote_debugger(cls, host, port):
-        _log("Connecting VS Code remote debugger to %s:%d" % (host, port))
-        import debugpy
-        debugpy.listen((host, int(port)))
+    def _handle_ping(cls, command: Dict[str, Any]):
+        log("Received ping command")
+        return {"pong": True}
 
     @classmethod
-    def _stop_pycharm_remote_debugging(cls):
+    def _reload_plugin(cls, plugin_id: str):
+        try:
+            controller = PluginsController.getInstance()
+            plugin_path = controller.getPluginPath(plugin_id)
+
+            if not plugin_path or not os.path.exists(plugin_path):
+                log(f"Cannot reload plugin '{plugin_id}': file not found.")
+                return
+
+            with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False, encoding="utf-8") as tmp_file:
+                temp_copy_path = tmp_file.name
+            shutil.copyfile(plugin_path, temp_copy_path)
+
+            def _callback(error: str):
+                if os.path.exists(temp_copy_path):
+                    os.remove(temp_copy_path)
+                if error:
+                    log(f"Error reloading plugin {plugin_id}: {error}")
+                else:
+                    log(f"Plugin '{plugin_id}' reloaded successfully.")
+
+            PluginsController.getEngines().get("python").loadPluginFromFile(temp_copy_path, None, Callback(_callback))
+            log(f"Scheduled reload for plugin '{plugin_id}.py'.")
+        except Exception as e:
+            log(f"Error during _reload_plugin for '{plugin_id}.py': {e}\n{traceback.format_exc()}")
+
+    @classmethod
+    def setup_remote_debugging(
+            cls, host: str, port: int, platform: DebuggerPlatform
+    ) -> bool:
+        if platform == DebuggerPlatform.PyCharm:
+            success = cls._setup_pycharm_remote_debugger(host, port)
+        elif platform == DebuggerPlatform.VSCode:
+            success = cls._setup_vscode_remote_debugger(host, port)
+        else:
+            log(f"Unsupported debugger platform: {platform}")
+            success = False
+
+        if success:
+            cls._active_debugging = True
+            cls._active_platform = platform
+
+        return success
+
+    @classmethod
+    def stop_remote_debugging(cls, platform: DebuggerPlatform) -> bool:
+        if platform == DebuggerPlatform.PyCharm:
+            success = cls._stop_pycharm_remote_debugging()
+        elif platform == DebuggerPlatform.VSCode:
+            success = cls._stop_vscode_remote_debugger()
+        else:
+            log(f"Unsupported debugger platform: {platform}")
+            success = False
+
+        if success:
+            cls._active_debugging = False
+            cls._active_platform = None
+
+        return success
+
+    @classmethod
+    def _setup_pycharm_remote_debugger(cls, host: str, port: int) -> bool:
+        try:
+            sys.path.append(cls.PYCHARM_DEBUGGER_DIR)
+            import pydevd_pycharm
+
+            log(f"Setting up PyCharm remote debugger on {host}:{port}")
+            pydevd_pycharm.settrace(
+                host,
+                port=port,
+                stdoutToServer=True,
+                stderrToServer=True,
+                suspend=False,
+            )
+            log("PyCharm remote debugger setup complete")
+            return True
+        except ImportError:
+            log("PyCharm debugger module not found")
+            return False
+        except Exception as e:
+            log(f"Error setting up PyCharm remote debugger: {e}")
+            return False
+
+    @classmethod
+    def _setup_vscode_remote_debugger(cls, host: str, port: int) -> bool:
+        try:
+            import debugpy
+
+            log(f"Connecting VS Code remote debugger to {host}:{port}")
+            debugpy.listen((host, port), in_process_debug_adapter=True)
+            log("VS Code remote debugger connected successfully")
+            return True
+        except ImportError:
+            log("VS Code debugger module not found")
+            return False
+        except Exception as e:
+            log(f"Error setting up VS Code remote debugger: {e}")
+            return False
+
+    @classmethod
+    def _stop_pycharm_remote_debugging(cls) -> bool:
         try:
             import pydevd_pycharm
+
+            log("Stopping PyCharm remote debugger")
             pydevd_pycharm.stoptrace()
+            log("PyCharm remote debugger stopped successfully")
+            return True
+        except ImportError:
+            log("PyCharm debugger module not found")
+            return False
         except Exception as e:
-            _log("Error stopping PyCharm remote debugger: %s" % e)
+            log(f"Error stopping PyCharm remote debugger: {e}")
+            return False
 
     @classmethod
-    def _stop_vscode_remote_debugger(cls):
+    def _stop_vscode_remote_debugger(cls) -> bool:
         try:
-            import debugpy._vendored.pydevd.pydevd as pydevd
-            pydevd.stoptrace()
+            import debugpy._vendored.pydevd.pydevd
+
+            log("Stopping VS Code remote debugger")
+            debugpy._vendored.pydevd.pydevd.stoptrace()
+            log("VS Code remote debugger stopped successfully")
+            return True
+        except ImportError:
+            log("VS Code debugger module not found")
+            return False
         except Exception as e:
-            _log("Error stopping VS Code remote debugger: %s" % e)
+            log(f"Error stopping VS Code remote debugger: {e}")
+            return False
