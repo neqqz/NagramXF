@@ -252,7 +252,9 @@ import xyz.nextalone.nagram.NaConfig;
 
 import com.exteragram.messenger.ai.AiConfig;
 import com.exteragram.messenger.ai.AiController;
+import com.exteragram.messenger.ai.data.Service;
 import com.exteragram.messenger.ai.network.Client;
+import com.exteragram.messenger.ai.ui.GenerateFromMessageBottomSheet;
 import com.exteragram.messenger.ai.ui.ResponseAlert;
 import com.exteragram.messenger.ai.ui.activities.AiPreferencesActivity;
 import com.exteragram.messenger.ai.ui.activities.EditServiceActivity;
@@ -8163,9 +8165,25 @@ public class ChatActivityEnterView extends FrameLayout implements
                 if (keyboardVisible) closeKeyboard();
                 else if (isPopupShowing()) hidePopup(false);
                 Client aiClient = new Client.Builder().account(currentAccount).build();
-                ResponseAlert.showAlert(parentFragment, aiClient, getEditField().getText().toString(), AiConfig.saveHistory, false, null, () -> {}, (prompt, response, rich) ->
-                        insertAiResponse(prompt, response, rich)).setDimBehind(true);
-            }));
+                boolean canOfferWebSearch = canUseAiWebSearchInChat();
+                ResponseAlert.showAlert(parentFragment, aiClient, getEditField().getText().toString(), null, AiConfig.saveHistory, false,
+                        canOfferWebSearch, canOfferWebSearch && AiConfig.webSearch, null, () -> {}, (prompt, response, rich) ->
+                                insertAiResponse(prompt, response, rich)).setDimBehind(true);
+            }, v -> {
+                if (!canUseAiWebSearchInChat()) return false;
+                String input = getEditField().getText().toString();
+                if (messageSendPreview != null) {
+                    messageSendPreview.dismiss(false);
+                    messageSendPreview = null;
+                }
+                new GenerateFromMessageBottomSheet(input, null, parentFragment, getContext(), data -> {
+                    Client aiClient = new Client.Builder().account(currentAccount).build();
+                    ResponseAlert.showAlert(parentFragment, aiClient, data.prompt(), null, data.useHistory(), false,
+                            canUseAiWebSearchInChat(), data.allowWebSearch(), null, null, (prompt, response, rich) ->
+                                    insertAiResponse(prompt, response, rich)).setDimBehind(true);
+                }, AiConfig.saveHistory, true).show();
+                return true;
+            }, R.string.AIChatGenerate, R.string.AIChatWebSearch));
             if (LlmConfig.isLLMTranslatorAvailable()) {
                 long chatId = ChatsHelper.getChatId();
                 aiItems.add(new ActionRow.ActionItem(R.drawable.magic_stick, true, v -> {
@@ -9368,6 +9386,11 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             parentFragment.applyDraftMaybe(false);
         }
         updateFieldRight(lastAttachVisible);
+    }
+
+    private boolean canUseAiWebSearchInChat() {
+        return parentFragment != null && !isStories && !DialogObject.isEncryptedDialog(dialog_id)
+                && parentFragment.canUseAiWebSearch();
     }
 
     // [AI-SEND-MENU] shared by the AI button (3+ lines) and the send long-press menu (any length)
@@ -13032,7 +13055,8 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
         if (message == null || parentFragment == null) {
             return false;
         }
-        final boolean isPremium = UserConfig.getInstance(currentAccount).isPremium();
+        final boolean isPremium = UserConfig.getInstance(currentAccount).isPremium()
+                || com.exteragram.messenger.utils.text.LocalCustomEmojiUtils.canUseLocalPremiumEmojis(currentAccount);
         if (!isPremium && UserConfig.getInstance(currentAccount).getClientUserId() != dialogId && message instanceof Spanned) {
             AnimatedEmojiSpan[] animatedEmojis = ((Spanned) message).getSpans(0, message.length(), AnimatedEmojiSpan.class);
             if (animatedEmojis != null) {
@@ -18018,6 +18042,8 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             }
         };
         emojiView.shouldDrawStickerSettings = true;
+        boolean canUseLocalPremiumEmojis = com.exteragram.messenger.utils.text.LocalCustomEmojiUtils.canUseLocalPremiumEmojis(currentAccount);
+        emojiView.allowEmojisForNonPremium(canUseLocalPremiumEmojis, canUseLocalPremiumEmojis && dialog_id != UserConfig.getInstance(currentAccount).getClientUserId());
         if (!shouldDrawBackground) {
             emojiView.updateColors();
         }
@@ -18075,8 +18101,7 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
 
             @Override
             public boolean allowNonPremiumCustomEmoji() {
-                return !UserConfig.getInstance(currentAccount).isPremium()
-                    && NaConfig.INSTANCE.getSendLockedCustomEmojiAsSticker().Bool()
+                return com.exteragram.messenger.utils.text.LocalCustomEmojiUtils.canSendAsSticker(currentAccount)
                     && dialog_id != UserConfig.getInstance(currentAccount).getClientUserId();
             }
 

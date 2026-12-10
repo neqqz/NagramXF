@@ -21,6 +21,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -46,6 +47,7 @@ import org.telegram.ui.Cells.TextCheckCell2;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.AnimatedTextView;
+import org.telegram.ui.Components.ColoredImageSpan;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
@@ -77,6 +79,8 @@ import tw.nekomimi.nekogram.config.cell.ConfigCellTextInput;
 import tw.nekomimi.nekogram.helpers.TranscribeHelper;
 import tw.nekomimi.nekogram.helpers.remote.EmojiHelper;
 import tw.nekomimi.nekogram.ui.PopupBuilder;
+import com.exteragram.messenger.preferences.chats.SwipeActionsPreferencesActivity;
+import com.exteragram.messenger.utils.chats.SwipeAction;
 import tw.nekomimi.nekogram.ui.cells.DoubleTapPreviewCell;
 import tw.nekomimi.nekogram.ui.cells.EmojiSetCell;
 import tw.nekomimi.nekogram.ui.cells.MessageSettingsPreviewCell;
@@ -153,8 +157,10 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
     private final AbstractConfigCell useEditedIconRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getUseEditedIcon()));
     private final AbstractConfigCell customEditedMessageRow = cellGroup.appendCell(new ConfigCellTextInput(null, NaConfig.INSTANCE.getCustomEditedMessage(), "", null));
     private final AbstractConfigCell showOnlineStatusRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getShowOnlineStatus(), getString(R.string.ShowOnlineStatusNotice)));
-    private final AbstractConfigCell widePostsInFeedRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getWidePostsInFeed()));
-    private final AbstractConfigCell widePostsInChannelsRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getWidePostsInChannels()));
+    private final AbstractConfigCell widePostsRow = cellGroup.appendCell(new ConfigCellTextCheck2("WidePosts", getString(R.string.WidePosts), new ArrayList<>() {{
+        add(new ConfigCellCheckBox(NaConfig.INSTANCE.getWidePostsInFeed(), null, getString(R.string.WidePostsInFeed), 0, true));
+        add(new ConfigCellCheckBox(NaConfig.INSTANCE.getWidePostsInChannels(), null, getString(R.string.WidePostsInChannels), 0, true));
+    }}, null));
     private final AbstractConfigCell hideShareButtonInChannelRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getHideShareButtonInChannel()));
     private final AbstractConfigCell groupedMessageMenuRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getGroupedMessageMenu(), getString(R.string.GroupedMessageMenuNotice)));
     private final AbstractConfigCell showMessageIDRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getShowMessageID()));
@@ -214,6 +220,7 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
     private final AbstractConfigCell doubleTapPreviewRow = cellGroup.appendCell(new ConfigCellCustom("DoubleTapPreview", ConfigCellCustom.CUSTOM_ITEM_DoubleTapPreview, false));
     private final AbstractConfigCell doubleTapActionRow = cellGroup.appendCell(new ConfigCellCustom("DoubleTapIncoming", CellGroup.ITEM_TYPE_TEXT_SETTINGS_CELL, true));
     private final AbstractConfigCell doubleTapActionOutRow = cellGroup.appendCell(new ConfigCellCustom("DoubleTapOutgoing", CellGroup.ITEM_TYPE_TEXT_SETTINGS_CELL, true));
+    private final AbstractConfigCell swipeActionsRow = cellGroup.appendCell(new ConfigCellCustom("SwipeActions", CellGroup.ITEM_TYPE_TEXT_SETTINGS_CELL, true));
     private final AbstractConfigCell dividerDoubleTap = cellGroup.appendCell(new ConfigCellDivider());
     private DoubleTapPreviewCell doubleTapPreviewCell;
 
@@ -651,6 +658,7 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
             if (key.equals(NekoConfig.disableProximityEvents.getKey())) {
                 MediaController.getInstance().recreateProximityWakeLock();
             } else if (key.equals(NekoConfig.showSeconds.getKey())
+                    || key.equals("WidePosts_check")
                     || key.equals(NaConfig.INSTANCE.getWidePostsInFeed().getKey())
                     || key.equals(NaConfig.INSTANCE.getWidePostsInChannels().getKey())) {
                 tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
@@ -848,6 +856,8 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
             });
             builder.setNegativeButton(getString(R.string.Cancel), null);
             showDialog(builder.create());
+        } else if (position == cellGroup.rows.indexOf(swipeActionsRow)) {
+            presentFragment(new SwipeActionsPreferencesActivity());
         } else if (position == cellGroup.rows.indexOf(emojiSetsRow)) {
             presentFragment(new NekoEmojiSettingsActivity());
         } else if (position == cellGroup.rows.indexOf(transcribeProviderCfCredentialsRow)) {
@@ -1069,6 +1079,36 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
         }
     }
 
+    private CharSequence buildSwipeActionsValue() {
+        List<SwipeAction> enabled = SwipeAction.enabled();
+        if (enabled.isEmpty()) {
+            return getString(R.string.Disable);
+        }
+        Context context = getContext();
+        if (context == null) {
+            return String.valueOf(enabled.size());
+        }
+        SpannableStringBuilder sb = new SpannableStringBuilder();
+        int maxIcons = Math.min(enabled.size(), 5);
+        for (int i = 0; i < maxIcons; i++) {
+            if (i > 0) {
+                sb.append(' ');
+            }
+            Drawable drawable = ContextCompat.getDrawable(context, enabled.get(i).iconRes);
+            if (drawable != null) {
+                int start = sb.length();
+                sb.append('*');
+                ColoredImageSpan span = new ColoredImageSpan(drawable.mutate());
+                span.setSize(AndroidUtilities.dp(18));
+                sb.setSpan(span, start, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+        }
+        if (enabled.size() > maxIcons) {
+            sb.append(" +").append(String.valueOf(enabled.size() - maxIcons));
+        }
+        return sb;
+    }
+
     //impl ListAdapter
     private class ListAdapter extends BaseListAdapter {
 
@@ -1085,6 +1125,8 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
                     textCell.setTextAndValue(getString(R.string.DoubleTapIncoming), DoubleTap.doubleTapActionMap.get(NaConfig.INSTANCE.getDoubleTapAction().Int()), true);
                 } else if (position == cellGroup.rows.indexOf(doubleTapActionOutRow)) {
                     textCell.setTextAndValue(getString(R.string.DoubleTapOutgoing), DoubleTap.doubleTapActionMap.get(NaConfig.INSTANCE.getDoubleTapActionOut().Int()), true);
+                } else if (position == cellGroup.rows.indexOf(swipeActionsRow)) {
+                    textCell.setTextAndValue(getString(R.string.SwipeActions), buildSwipeActionsValue(), cellGroup.needSetDivider(swipeActionsRow));
                 } else if (position == cellGroup.rows.indexOf(transcribeProviderCfCredentialsRow)) {
                     textCell.setTextAndValue(getString(R.string.CloudflareCredentials), "", true);
                 } else if (position == cellGroup.rows.indexOf(transcribeProviderGeminiApiKeyRow)) {

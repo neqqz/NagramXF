@@ -3850,6 +3850,9 @@ public class MessageObject {
     public boolean translated = false;
     public boolean summarized = false;
     public boolean updateTranslation(boolean force) {
+        if (messageOwner != null && com.exteragram.messenger.utils.text.LocalCustomEmojiUtils.parseCustomEmojis(messageOwner.message, messageOwner.entities) && !force) {
+            force = true;
+        }
         boolean replyUpdated = replyMessageObject != null && replyMessageObject != this && replyMessageObject.updateTranslation(force);
         TranslateController translateController = MessagesController.getInstance(currentAccount).getTranslateController();
         final boolean voiceTranscriptionOpen = messageOwner != null && messageOwner.voiceTranscriptionOpen;
@@ -8473,6 +8476,7 @@ public class MessageObject {
 
         ArrayList<TextStyleSpan.TextStyleRun> runs = new ArrayList<>();
         ArrayList<TLRPC.MessageEntity> entitiesCopy = new ArrayList<>(entities);
+        com.exteragram.messenger.utils.text.LocalCustomEmojiUtils.parseCustomEmojis(text, entitiesCopy);
 
         Collections.sort(entitiesCopy, (o1, o2) -> {
             if (o1.offset > o2.offset) {
@@ -13694,6 +13698,20 @@ public class MessageObject {
         highestQuality = VideoPlayer.getQualityForPlayer(videoQualities);
         thumbQuality = VideoPlayer.getQualityForThumb(videoQualities);
         cachedQuality = VideoPlayer.getCachedQuality(videoQualities);
+    }
+
+    public boolean isVideoQuality(ImageLocation location) {
+        if (location == null || videoQualities == null) {
+            return false;
+        }
+        for (VideoPlayer.Quality q : videoQualities) {
+            for (VideoPlayer.VideoUri u : q.uris) {
+                if (location.document != null ? location.document.id == u.docId : location.path != null && u.isCached() && location.path.equals(u.uri.getPath())) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     public boolean areTags() {
