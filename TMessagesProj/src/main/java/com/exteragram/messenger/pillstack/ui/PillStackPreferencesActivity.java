@@ -105,7 +105,9 @@ public class PillStackPreferencesActivity extends BaseReorderManagerActivity {
     public View createView(Context context) {
         View view = super.createView(context);
 
-        ActionBarMenuItem installItem = (simpleActionBar != null ? simpleActionBar : actionBar).createMenu().addItem(MENU_INSTALL, R.drawable.msg_add);
+        ActionBarMenuItem installItem = (simpleActionBar != null
+                ? simpleActionBar.createMenu()
+                : actionBar.createMenu()).addItem(MENU_INSTALL, R.drawable.msg_add);
         installItem.setContentDescription(org.telegram.messenger.LocaleController.getString(R.string.PillFromFile));
         installItem.setOnClickListener(v -> tw.nekomimi.nekogram.helpers.PackImport.pick(this));
         resetItem = addResetMenuItem(MENU_RESET);
