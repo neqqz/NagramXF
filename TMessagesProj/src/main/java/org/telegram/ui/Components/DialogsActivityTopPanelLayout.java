@@ -73,6 +73,10 @@ public class DialogsActivityTopPanelLayout extends AnimatedLinearLayout implemen
 
     private int defaultRadiusDp = 24;
 
+    public int getDefaultRadiusDp() {
+        return defaultRadiusDp;
+    }
+
     public void setDefaultRadiusDp(int defaultRadius) {
         this.defaultRadiusDp = defaultRadius;
     }

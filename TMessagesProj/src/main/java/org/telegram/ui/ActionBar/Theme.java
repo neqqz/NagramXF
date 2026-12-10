@@ -1870,6 +1870,10 @@ public class Theme {
             return false;
         }
 
+        default boolean isMonet() {
+            return Theme.isCurrentThemeMonet();
+        }
+
         default boolean isDark() {
             // used only in PeerColorActivity
             // support in other implementations to use
@@ -6311,6 +6315,10 @@ public class Theme {
 
     public static boolean isCurrentThemeNight() {
         return currentTheme == currentNightTheme;
+    }
+
+    public static boolean isCurrentThemeMonet(ResourcesProvider resourcesProvider) {
+        return resourcesProvider != null ? resourcesProvider.isMonet() : isCurrentThemeMonet();
     }
 
     public static boolean isCurrentThemeMonet() {

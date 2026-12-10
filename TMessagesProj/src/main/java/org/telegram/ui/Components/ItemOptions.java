@@ -90,6 +90,18 @@ import java.util.HashSet;
 
 public class ItemOptions {
 
+    private boolean dismissOnMoveOutside;
+
+    // shortcut: stored only, the fork's popup does not read it yet
+    public ItemOptions setDismissOnMoveOutside(boolean dismissOnMoveOutside) {
+        this.dismissOnMoveOutside = dismissOnMoveOutside;
+        return this;
+    }
+
+    public boolean isDismissOnMoveOutside() {
+        return dismissOnMoveOutside;
+    }
+
     public static ItemOptions makeOptions(@NonNull BaseFragment fragment, @NonNull View scrimView) {
         return new ItemOptions(fragment, scrimView, false, true, false);
     }

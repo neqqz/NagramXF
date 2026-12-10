@@ -1255,6 +1255,10 @@ public class ChatActivity extends BaseFragment implements
     };
 
     public static boolean noForwardQuote;
+
+    public void setForwardParams(boolean noQuote) {
+        noForwardQuote = noQuote;
+    }
     public static boolean noForwardCaption;
     private TLRPC.ChatParticipant selectedParticipant;
     private final GlassSourceBitmap scrimBlur3SourceBitmap = new GlassSourceBitmap();

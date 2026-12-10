@@ -3462,6 +3462,38 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         }
     }
 
+    public int getNextTrackDirection() {
+        return isPlaylistOrderReversed() ? -1 : 1;
+    }
+
+    public void setRewindPlaybackSpeed(float speed) {
+        if (audioPlayer != null) {
+            audioPlayer.setPlaybackSpeed(Math.round(speed * 10f) / 10f);
+        }
+    }
+
+    // shortcut: fork's VideoPlayer has no stopLoading(), so this only pauses; add it if buffering after pause matters
+    public void pauseAndStopLoading(MessageObject messageObject) {
+        pauseMessage(messageObject, false);
+    }
+
+    public void restoreMusicPlaybackSpeed() {
+        if (audioPlayer != null) {
+            audioPlayer.setPlaybackSpeed(Math.round(currentMusicPlaybackSpeed * 10f) / 10f, com.exteragram.messenger.ExteraConfig.getNewPlayerStyle() && com.exteragram.messenger.ExteraConfig.getPlayerSpeedPitch());
+        }
+    }
+
+    // shortcut: no "detached playing track" state like upstream; removing the playing track just advances the index
+    public void removeFromPlaylist(MessageObject messageObject) {
+        final ArrayList<MessageObject> currentPlayList = SharedConfig.shuffleMusic ? shuffledPlaylist : playlist;
+        final int index = currentPlayList.indexOf(messageObject);
+        playlist.remove(messageObject);
+        shuffledPlaylist.remove(messageObject);
+        if (index >= 0 && index < currentPlaylistNum) {
+            currentPlaylistNum--;
+        }
+    }
+
     public void setPlaybackSpeed(boolean music, float speed) {
         if (music) {
             if (currentMusicPlaybackSpeed >= 6 && speed == 1f && playingMessageObject != null) {

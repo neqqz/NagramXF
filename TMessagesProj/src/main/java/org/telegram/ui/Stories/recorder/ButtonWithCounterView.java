@@ -187,6 +187,15 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
         updateColors();
     }
 
+    public void setColor(int color, int rippleColor) {
+        if (filled) {
+            setBackground(Theme.createRoundRectDrawable(dp(radiusDp), color));
+        } else {
+            text.setTextColor(color);
+        }
+        setRippleColor(rippleColor);
+    }
+
     public void setColor(int color) {
         if (filled) {
             customBackgroundColor = true;
