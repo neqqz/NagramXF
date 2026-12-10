@@ -35,6 +35,18 @@ import java.util.Map;
 /** Custom .icons packs. The file format is the one from exteraGram (GPL-3.0-or-later). */
 public final class IconPackStore {
 
+    public static final class PackInfo {
+        public final String id;
+        public final String name;
+        public final String author;
+
+        PackInfo(String id, String name, String author) {
+            this.id = id;
+            this.name = name;
+            this.author = author;
+        }
+    }
+
     private static final class Pack {
         String id;
         String name;
@@ -197,6 +209,42 @@ public final class IconPackStore {
                 }))
                 .setNegativeButton(getString(R.string.Cancel), null)
                 .show();
+    }
+
+    public static String getActivePackId() {
+        Pack current = active();
+        return current != null ? current.id : null;
+    }
+
+    public static String getActivePackName() {
+        Pack current = active();
+        return current != null ? current.name : null;
+    }
+
+    public static List<PackInfo> getInstalledPacks() {
+        List<PackInfo> packs = new ArrayList<>();
+        File[] dirs = root().listFiles();
+        if (dirs != null) {
+            for (File dir : dirs) {
+                Pack pack = dir.getName().startsWith(".") ? null : read(dir);
+                if (pack != null) {
+                    packs.add(new PackInfo(pack.id, pack.name, pack.author));
+                }
+            }
+        }
+        return packs;
+    }
+
+    public static void activatePack(String id) {
+        setActive(id);
+    }
+
+    public static void deleteActivePack() {
+        Pack current = active();
+        if (current != null) {
+            setActive(null);
+            delete(new File(root(), current.id));
+        }
     }
 
     /** Pick an installed pack or turn packs off; the neutral button removes the active one. */

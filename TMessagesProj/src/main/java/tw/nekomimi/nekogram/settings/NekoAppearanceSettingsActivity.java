@@ -13,6 +13,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
@@ -24,10 +25,13 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
+import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Cells.RadioColorCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
+import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UndoView;
@@ -49,6 +53,8 @@ import tw.nekomimi.nekogram.config.cell.ConfigCellTextInput;
 import tw.nekomimi.nekogram.ui.cells.AvatarCornersPreviewCell;
 import tw.nekomimi.nekogram.ui.cells.ChatListPreviewCell;
 import tw.nekomimi.nekogram.ui.cells.FabShapePreviewCell;
+import tw.nekomimi.nekogram.ui.icons.IconPackStore;
+import tw.nekomimi.nekogram.helpers.PackImport;
 import xyz.nextalone.nagram.NaConfig;
 
 @SuppressLint("RtlHardcoded")
@@ -86,11 +92,23 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
             getString(R.string.Default),
             getString(R.string.IconReplacementSolar),
             getString(R.string.IconReplacementRemix),
-    }, null));
-    private final AbstractConfigCell iconPacksRow = cellGroup.appendCell(new ConfigCellText("IconPacks", () ->
-            tw.nekomimi.nekogram.ui.icons.IconPackStore.showManageDialog(getParentActivity())));
-    private final AbstractConfigCell iconPackInstallRow = cellGroup.appendCell(new ConfigCellText("IconPackFromFile", () ->
-            tw.nekomimi.nekogram.helpers.PackImport.pick(this)));
+    }, null) {
+        @Override
+        public void onBindViewHolder(RecyclerView.ViewHolder holder) {
+            String activePackName = IconPackStore.getActivePackName();
+            if (activePackName != null) {
+                TextSettingsCell cell = (TextSettingsCell) holder.itemView;
+                cell.setTextAndValue(getTitle(), activePackName, false, cellGroup.needSetDivider(this), true);
+            } else {
+                super.onBindViewHolder(holder);
+            }
+        }
+
+        @Override
+        public void onClick(View view) {
+            showIconReplacementsDialog();
+        }
+    });
     private final AbstractConfigCell wavySeekBarRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getWavySeekBar()));
     private final AbstractConfigCell playerCoverColorsRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getPlayerCoverColors()));
     private final AbstractConfigCell newPlayerStyleRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getNewPlayerStyle()));
@@ -357,6 +375,92 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
     @Override
     public String getTitle() {
         return getString(R.string.Appearance);
+    }
+
+    private void showIconReplacementsDialog() {
+        Context context = getParentActivity();
+        if (context == null) {
+            return;
+        }
+
+        String[] builtIn = new String[]{
+                getString(R.string.Default),
+                getString(R.string.IconReplacementSolar),
+                getString(R.string.IconReplacementRemix),
+        };
+        List<IconPackStore.PackInfo> customPacks = IconPackStore.getInstalledPacks();
+        String activePackId = IconPackStore.getActivePackId();
+        int currentBuiltIn = NaConfig.INSTANCE.getIconReplacements().Int();
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(context, getResourceProvider());
+        builder.setTitle(getString(R.string.IconReplacements));
+
+        ScrollView scrollView = new ScrollView(context);
+        LinearLayout linearLayout = new LinearLayout(context);
+        linearLayout.setOrientation(LinearLayout.VERTICAL);
+        scrollView.addView(linearLayout);
+        builder.setView(scrollView);
+
+        Runnable notifyChanged = () -> {
+            if (listAdapter != null) {
+                int idx = cellGroup.rows.indexOf(iconReplacementsRow);
+                if (idx >= 0) {
+                    listAdapter.notifyItemChanged(idx);
+                }
+            }
+            if (getParentLayout() != null) {
+                getParentLayout().rebuildAllFragmentViews(false, false);
+            }
+            tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+        };
+
+        for (int i = 0; i < builtIn.length; i++) {
+            final int index = i;
+            RadioColorCell cell = new RadioColorCell(context, getResourceProvider());
+            cell.setPadding(AndroidUtilities.dp(4), 0, AndroidUtilities.dp(4), 0);
+            cell.setCheckColor(
+                    Theme.getColor(Theme.key_radioBackground, getResourceProvider()),
+                    Theme.getColor(Theme.key_dialogRadioBackgroundChecked, getResourceProvider())
+            );
+            cell.setTextAndValue(builtIn[i], activePackId == null && i == currentBuiltIn);
+            cell.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector, getResourceProvider()), 2));
+            linearLayout.addView(cell);
+            cell.setOnClickListener(v -> {
+                IconPackStore.activatePack(null);
+                NaConfig.INSTANCE.getIconReplacements().setConfigInt(index);
+                notifyChanged.run();
+                builder.getDismissRunnable().run();
+            });
+        }
+
+        for (IconPackStore.PackInfo pack : customPacks) {
+            RadioColorCell cell = new RadioColorCell(context, getResourceProvider());
+            cell.setPadding(AndroidUtilities.dp(4), 0, AndroidUtilities.dp(4), 0);
+            cell.setCheckColor(
+                    Theme.getColor(Theme.key_radioBackground, getResourceProvider()),
+                    Theme.getColor(Theme.key_dialogRadioBackgroundChecked, getResourceProvider())
+            );
+            cell.setTextAndValue(pack.name, activePackId != null && activePackId.equals(pack.id));
+            cell.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector, getResourceProvider()), 2));
+            linearLayout.addView(cell);
+            cell.setOnClickListener(v -> {
+                IconPackStore.activatePack(pack.id);
+                notifyChanged.run();
+                builder.getDismissRunnable().run();
+            });
+        }
+
+        builder.setPositiveButton(getString(R.string.IconPackFromFile), (d, w) -> PackImport.pick(this));
+        if (activePackId != null) {
+            builder.setNeutralButton(getString(R.string.Delete), (d, w) -> {
+                IconPackStore.deleteActivePack();
+                notifyChanged.run();
+            });
+        }
+        builder.setNegativeButton(getString(R.string.Cancel), null);
+
+        AlertDialog dialog = builder.create();
+        showDialog(dialog);
     }
 
     private void reloadAvatarCorners() {
