@@ -87,13 +87,13 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
             getString(R.string.IconReplacementSolar),
             getString(R.string.IconReplacementRemix),
     }, null));
-    private final AbstractConfigCell wavySeekBarRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getWavySeekBar()));
-    private final AbstractConfigCell playerCoverColorsRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getPlayerCoverColors()));
-    private final AbstractConfigCell newPlayerStyleRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getNewPlayerStyle()));
     private final AbstractConfigCell iconPacksRow = cellGroup.appendCell(new ConfigCellText("IconPacks", () ->
             tw.nekomimi.nekogram.ui.icons.IconPackStore.showManageDialog(getParentActivity())));
     private final AbstractConfigCell iconPackInstallRow = cellGroup.appendCell(new ConfigCellText("IconPackFromFile", () ->
             tw.nekomimi.nekogram.helpers.PackImport.pick(this)));
+    private final AbstractConfigCell wavySeekBarRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getWavySeekBar()));
+    private final AbstractConfigCell playerCoverColorsRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getPlayerCoverColors()));
+    private final AbstractConfigCell newPlayerStyleRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getNewPlayerStyle()));
     private final AbstractConfigCell switchStyleRow = cellGroup.appendCell(new ConfigCellSelectBox("SwitchStyle", NaConfig.INSTANCE.getSwitchStyle(), new String[]{
             getString(R.string.Default),
             getString(R.string.StyleMaterialDesign3),
@@ -172,8 +172,6 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
             new ConfigCellTextCheckIcon(null, "PillStack", getString(R.string.PillStackPills), R.drawable.ic_ab_search, false, () ->
                     presentFragment(new com.exteragram.messenger.pillstack.ui.PillStackPreferencesActivity()))
     );
-    private final AbstractConfigCell pillInstallRow = cellGroup.appendCell(new ConfigCellText("PillFromFile", () ->
-            tw.nekomimi.nekogram.helpers.PackImport.pick(this)));
     private final AbstractConfigCell dividerFolder = cellGroup.appendCell(new ConfigCellDivider());
 
     // Blur

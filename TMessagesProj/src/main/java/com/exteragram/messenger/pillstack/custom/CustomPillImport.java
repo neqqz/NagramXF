@@ -57,6 +57,10 @@ public final class CustomPillImport {
     }
 
     public static void show(Context context, File file) {
+        show(context, file, null);
+    }
+
+    public static void show(Context context, File file, Runnable onAdded) {
         if (context == null) return;
         CustomPillSpec spec = read(file);
         if (spec == null) {
@@ -91,6 +95,9 @@ public final class CustomPillImport {
                     }
                     CustomPillStore.save(spec, true, null, null);
                     toast(getString(R.string.CustomPillImportAdded));
+                    if (onAdded != null) {
+                        onAdded.run();
+                    }
                 })
                 .setNegativeButton(getString(R.string.Cancel), null)
                 .show();

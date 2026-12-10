@@ -38,6 +38,11 @@ public class PackImport {
 
     /** Call from onActivityResultFragment; ignores other request codes. */
     public static void onResult(BaseFragment fragment, int requestCode, int resultCode, Intent data) {
+        onResult(fragment, requestCode, resultCode, data, null);
+    }
+
+    /** onPillAdded runs after a .pill was saved, so the calling screen can refresh its list. */
+    public static void onResult(BaseFragment fragment, int requestCode, int resultCode, Intent data, Runnable onPillAdded) {
         if (requestCode != REQUEST_PICK_PACK || resultCode != Activity.RESULT_OK || data == null || data.getData() == null) {
             return;
         }
@@ -67,7 +72,7 @@ public class PackImport {
                 }
             }
             if (pill) {
-                CustomPillImport.show(activity, file);
+                CustomPillImport.show(activity, file, onPillAdded);
             } else {
                 IconPackStore.showInstallDialog(activity, file);
             }

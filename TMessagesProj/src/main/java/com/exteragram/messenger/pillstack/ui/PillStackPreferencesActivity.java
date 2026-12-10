@@ -37,6 +37,7 @@ public class PillStackPreferencesActivity extends BaseReorderManagerActivity {
     }
 
     private static final int MENU_RESET = 1;
+    private static final int MENU_INSTALL = 2;
 
     private int settingsHeaderRow;
     private int infiniteScrollingRow;
@@ -90,9 +91,23 @@ public class PillStackPreferencesActivity extends BaseReorderManagerActivity {
     }
 
     @Override
+    public void onActivityResultFragment(int requestCode, int resultCode, android.content.Intent data) {
+        tw.nekomimi.nekogram.helpers.PackImport.onResult(this, requestCode, resultCode, data, () -> {
+            for (PillRegistry.PillInfo info : PillRegistry.getRegisteredPills()) {
+                itemDetails.put(info.id(), new ItemInfo(info.name(), info.iconRes(), info.iconColorTop(), info.iconColorBottom()));
+            }
+            updateRows();
+        });
+        super.onActivityResultFragment(requestCode, resultCode, data);
+    }
+
+    @Override
     public View createView(Context context) {
         View view = super.createView(context);
 
+        ActionBarMenuItem installItem = (simpleActionBar != null ? simpleActionBar : actionBar).createMenu().addItem(MENU_INSTALL, R.drawable.msg_add);
+        installItem.setContentDescription(org.telegram.messenger.LocaleController.getString(R.string.PillFromFile));
+        installItem.setOnClickListener(v -> tw.nekomimi.nekogram.helpers.PackImport.pick(this));
         resetItem = addResetMenuItem(MENU_RESET);
         resetItem.setOnClickListener(v -> resetToDefault());
         updateResetButtonVisibility();
