@@ -38,6 +38,7 @@ _PLUGIN_MODULE_PREFIX = "ElyxPlugins."
 _interceptors = []
 _RETIRED = Object()
 _peer_lock = threading.Lock()
+_peer_read_error_logged = False
 _scan_lock = threading.Lock()
 _SCAN_INTERVAL = 1.0
 _last_scan = 0.0
@@ -1023,6 +1024,15 @@ class _ManagedClassInterceptor(dynamic_proxy(Utilities.Callback3Return)):
         try:
             return getattr(instance, _PYTHON_PEER_FIELD_NAME)
         except Exception:
+            # fork: report the first failure, the peer field read is what breaks on some runtimes
+            global _peer_read_error_logged
+            if not _peer_read_error_logged:
+                _peer_read_error_logged = True
+                try:
+                    from android_utils import log
+                    log(f"Python peer field read failed for {instance}:\n{traceback.format_exc()}")
+                except Exception:
+                    pass
             return None
 
     def _get_or_create_peer(self, instance):
@@ -1075,7 +1085,9 @@ class _ManagedClassInterceptor(dynamic_proxy(Utilities.Callback3Return)):
     def detach_peer(self, instance, peer):
         if instance is None or peer is None:
             return False
-        if self._read_peer(instance) is not peer:
+        # fork: an unreadable peer field (None) must not make R() fail; a different peer still does
+        current = self._read_peer(instance)
+        if current is not None and current is not peer:
             return False
 
         try:
