@@ -190,6 +190,10 @@ public class ProfileActionsView extends View {
 
     private final Theme.ResourcesProvider resourcesProvider;
 
+    public ProfileActionsView(Context context, int targetHeight) {
+        this(context, targetHeight, null);
+    }
+
     public ProfileActionsView(Context context, int targetHeight, Theme.ResourcesProvider resourcesProvider) {
         super(context);
         this.resourcesProvider = resourcesProvider;
@@ -258,6 +262,10 @@ public class ProfileActionsView extends View {
             checkPaints();
             invalidate();
         }
+    }
+
+    public void setActionsColor(int color, boolean hasColorById) {
+        setActionsColor(color, 0, hasColorById);
     }
 
     public void setActionsColor(int color, int textColor, boolean hasColorById) {

@@ -79,8 +79,8 @@ public class NekoMaterial3SettingsActivity extends BaseNekoXSettingsActivity {
     }
 
     @Override
-    protected void onItemClick(View view, int position, float x, float y) {
-        super.onItemClick(view, position, x, y);
+    protected void handleCellClick(View view, int position, float x, float y) {
+        super.handleCellClick(view, position, x, y);
         if (parentLayout != null) {
             parentLayout.rebuildFragments(0);
         }
@@ -102,7 +102,7 @@ public class NekoMaterial3SettingsActivity extends BaseNekoXSettingsActivity {
     }
 
     @Override
-    protected String getActionBarTitle() {
+    public String getTitle() {
         return getString(R.string.MaterialDesign3);
     }
 
