@@ -111,17 +111,16 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
     });
     private final AbstractConfigCell wavySeekBarRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getWavySeekBar()));
     private final AbstractConfigCell playerCoverColorsRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getPlayerCoverColors()));
-    private final AbstractConfigCell newPlayerStyleRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getNewPlayerStyle()));
-    private final AbstractConfigCell switchStyleRow = cellGroup.appendCell(new ConfigCellSelectBox("SwitchStyle", NaConfig.INSTANCE.getSwitchStyle(), new String[]{
-            getString(R.string.Default),
-            getString(R.string.StyleMaterialDesign3),
-            getString(R.string.StyleOneUI)
-    }, null));
-    private final AbstractConfigCell sliderStyleRow = cellGroup.appendCell(new ConfigCellSelectBox("SliderStyle", NaConfig.INSTANCE.getSliderStyle(), new String[]{
-            getString(R.string.Default),
-            getString(R.string.StyleModern),
-            getString(R.string.StyleMaterialDesign3)
-    }, null));
+    private final AbstractConfigCell material3Row = cellGroup.appendCell(new ConfigCellText("MaterialDesign3", null, () -> presentFragment(new NekoMaterial3SettingsActivity())) {
+        @Override
+        public void onBindViewHolder(RecyclerView.ViewHolder holder) {
+            TextSettingsCell cell = (TextSettingsCell) holder.itemView;
+            cell.setTextAndValue(getString(R.string.MaterialDesign3),
+                    NekoMaterial3SettingsActivity.getEnabledCount() + "/" + NekoMaterial3SettingsActivity.TOTAL_STYLES,
+                    true, cellGroup.needSetDivider(this));
+            cell.setEnabled(isEnabled());
+        }
+    });
     private final AbstractConfigCell notificationIconRow = cellGroup.appendCell(new ConfigCellSelectBox(null, NaConfig.INSTANCE.getNotificationIcon(), new String[]{
             getString(R.string.MapPreviewProviderTelegram),
             getString(R.string.NagramX),

@@ -1632,6 +1632,36 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
+    val newLoadingStyle =
+        addConfig(
+            "NewLoadingStyle",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val newChatHeaderStyle =
+        addConfig(
+            "NewChatHeaderStyle",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val newNavigationBarStyle =
+        addConfig(
+            "NewNavigationBarStyle",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val newFabStyle =
+        addConfig(
+            "NewFabStyle",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val newProfileActionsStyle =
+        addConfig(
+            "NewProfileActionsStyle",
+            ConfigItem.configTypeBool,
+            false
+        )
     val playerCoverColors =
         addConfig(
             "PlayerCoverColors",

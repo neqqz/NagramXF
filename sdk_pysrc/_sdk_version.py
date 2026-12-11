@@ -1,112 +1,278 @@
-"""_sdk_version — SDK version bootstrap.
+# This is the source code of the exteraGram plugins SDK.
+#
+# We do not and cannot prevent the use of our code,
+# but be respectful and credit the original author.
+#
+# Copyright @exteraGram, 2022-2026
+#
+# Licensed under the GNU GPL v. 3 or later, with the additional terms
+# in ADDITIONAL_TERMS.md at the root of the repository.
 
-Exposes the values the Java host (``PythonPluginsEngine``) reads:
-
-  - ``__start__()``  -> must return a truthy value
-  - ``__version__``  -> SDK version string
-  - ``__beta__``     -> boolean beta flag
-"""
-from __future__ import annotations
-
-import traceback
-
-
-__version__ = "1.4.9.16"
-__beta__ = False
-
+__version__ = "1.4.9.17"
+version = (1, 4, 9, 17)
 version_str = __version__
-version = tuple(int(part) for part in __version__.split(".") if part.isdigit())
+
+__beta__ = False
 beta = __beta__
 
 
-class X:
-    """Version info holder; upstream modules compare BUILD_VERSION with an int."""
-    BUILD_VERSION = 2 ** 31 - 1  # shortcut: fork has no upstream build number, so every version gate passes
+import importlib.abc
+import inspect
+from pathlib import Path
+import sys
+import traceback
+
+_SAFE_MODE_IMPORTER_TAG = "extera.plugins_pysdk.SafeModeImporter"
 
 
-class SafeModeImporter:
-    """No-op safe-mode import hook."""
-
+class SafeModeImporter(importlib.abc.MetaPathFinder, importlib.abc.Loader):
     IS_OLD_VERSION = False
     I = False
     E = False
-    INSTANCE = None
 
-    def find_spec(self, fullname, path=None, target=None):
-        return None
+    @staticmethod
+    def _get_caller_plugin_root():
+        try:
+            stack = inspect.stack()
+            for frame_info in stack:
+                if (frame_info.filename.endswith("importlib/_bootstrap.py") or
+                        frame_info.frame.f_globals.get("__name__", "").startswith("importlib")):
+                    continue
 
-    def c(self):
-        return None
+                caller_path = frame_info.filename
+                if caller_path and caller_path != "<string>":
+                    path = Path(caller_path).resolve()
+                    for parent in path.parents:
+                        if parent.name == "plugins":
+                            return parent
+            return None
+        except Exception:
+            return None
+
+    def find_spec(self, fullname, path, target=...):
+        plugin_root = self._get_caller_plugin_root()
+        if plugin_root:
+            if self.IS_OLD_VERSION:
+                raise Exception("Please update app to v12.5.1")
+            raise Exception("Safe mode enabled")
+
+    @classmethod
+    def c(cls):  # check state
+        caller_is_plugin = False
+        try:
+            frame = sys._getframe(1)
+            lvl = 1
+            while frame and not caller_is_plugin:
+                filename = str(frame.f_code.co_filename)
+                caller_is_plugin = filename.startswith("plugins\\") or filename.startswith("plugins/") or filename.startswith("ElyxPlugins")
+                frame = frame.f_back
+                lvl += 1
+        except Exception:
+            pass
+
+        if not cls.I and caller_is_plugin:
+            raise RuntimeError("SDK not initialized.")
+
+        if cls.E:
+            if cls.IS_OLD_VERSION:
+                raise RuntimeError("App version is too old. Please update app to last stable version.")
+            raise RuntimeError("Safe mode enabled")
 
 
 Z = SafeModeImporter.INSTANCE = SafeModeImporter()
+Z.__safe_mode_importer_tag__ = _SAFE_MODE_IMPORTER_TAG
+
+
+class X:
+    BUILD_VERSION = None
+
+
+def _get_build_version() -> int:
+    from org.telegram.messenger import BuildVars
+
+    value = getattr(BuildVars, "BUILD_VERSION", None)
+    return int(value) if isinstance(value, int) else (2 ** 31 - 1)
 
 
 def _call_account_hook(account, plugin, method, *args):
     """Java host entry: run a plugin hook inside the account scope of client_utils."""
     from client_utils import account_scope
+
     with account_scope(account if account >= 0 else None):
         return getattr(plugin, method)(*args)
 
 
-def check_safemode():
-    return False
-
-
-def setup_hooks():
-    pass
-
-
-def _remove_safe_mode_importers():
-    pass
+def _set_elyx_state(state):
+    try:
+        from java.lang import System
+        System.setProperty("elyx.state", state)
+    except Exception:
+        pass
 
 
 def _is_safe_mode_importer_entry(entry):
+    if entry is Z:
+        return True
+
+    try:
+        if getattr(entry, "__safe_mode_importer_tag__", None) == _SAFE_MODE_IMPORTER_TAG:
+            return True
+    except Exception:
+        pass
+
+    try:
+        entry_cls = entry.__class__
+        if (
+            entry_cls.__name__ == "SafeModeImporter" and
+            entry_cls.__module__ == __name__
+        ):
+            return True
+    except Exception:
+        pass
+
     return False
 
 
-def _set_elyx_state(state):
-    from java.lang import System
-    System.setProperty("elyx.state", state)
-
-
-def _report_elyx_failure(error):
-    details = traceback.format_exc()
-    print(details)
-    _set_elyx_state(f"failed, sdk {__version__}:\n{details}")
-    try:
-        from android.widget import Toast
-        from org.telegram.messenger import AndroidUtilities, ApplicationLoader, FileLog
-        from android_utils import R
-        FileLog.e("Elyx engine failed to start:\n" + details)
-        AndroidUtilities.runOnUIThread(R(lambda: Toast.makeText(
-            ApplicationLoader.applicationContext, f"Elyx: {error}", Toast.LENGTH_LONG).show()))
-    except Exception:
-        traceback.print_exc()
-
-
-def __start__():
-    """Return a truthy value to mark the SDK as initialized."""
-    try:
-        import sys
-        _set_elyx_state(f"starting, sdk {__version__}")
-        import elyxcore
-        sys.modules.setdefault("elyx", elyxcore)
-        elyxcore._setup()
-        _set_elyx_state(f"setup done, sdk {__version__}")
-    except Exception as e:
-        # A broken Elyx engine must not take .plugin support down with it.
-        _report_elyx_failure(e)
-    return True
-
-
-def __stop__():
-    try:
-        import elyxcore
-        elyxcore._stop()
-    except Exception:
-        traceback.print_exc()
+def _remove_safe_mode_importers():
+    sys.meta_path[:] = [
+        entry for entry in sys.meta_path
+        if not _is_safe_mode_importer_entry(entry)
+    ]
 
 
 def _reset_state():
-    pass
+    SafeModeImporter.IS_OLD_VERSION = False
+    SafeModeImporter.I = False
+    SafeModeImporter.E = False
+
+
+def check_safemode():
+    from com.exteragram.messenger import ExteraConfig
+
+    if _get_build_version() < 65819:
+        sys.meta_path.insert(0, Z)
+        SafeModeImporter.IS_OLD_VERSION = SafeModeImporter.E = True
+        return False
+
+    if ExteraConfig.pluginsSafeMode:
+        sys.meta_path.insert(0, Z)
+        SafeModeImporter.E = True
+        return False
+
+    return True
+
+
+def setup_hooks():
+    unhooks = []
+
+    try:
+        from com.exteragram.messenger.plugins import PluginsController
+        from java.lang import String
+        from de.robv.android.xposed import XposedBridge
+        from com.exteragram.messenger.plugins.xposed import PyMethodHook
+
+        if _get_build_version() < 66999:
+            from com.exteragram.messenger.plugins import PythonPluginsEngine
+            from com.chaquo.python import PyObject
+            from extera_utils.classes import Base, java_subclass, jmvelmethod
+            from java.lang import Object
+
+            @java_subclass(Object)
+            class _PyObjectHookBridge(Base):
+                setResultPyObject = jmvelmethod(
+                    name="setResultPyObject",
+                    return_type="void",
+                    arguments=[
+                        ("param", "de.robv.android.xposed.XC_MethodHook$MethodHookParam"),
+                        ("result", "com.chaquo.python.PyObject"),
+                    ],
+                    modifiers="public static",
+                    code="param.setResult(result);",
+                )
+
+            bridge = _PyObjectHookBridge.new_java_instance()
+
+            class FindPluginClass:
+                def before_hooked_method(self, param):
+                    bridge.setResultPyObject(
+                        param,
+                        param.thisObject.basePluginClass._findPluginClass(param.args[0]),
+                    )
+
+            unhooks.append(XposedBridge.hookMethod(
+                PythonPluginsEngine.getClass().getDeclaredMethod("findPluginClass", PyObject.getClass()),
+                PyMethodHook("<plugins-sdk>", FindPluginClass())
+            ))
+
+        class CleanupPluginHook:
+            def before_hooked_method(self, param):
+                if id := param.args[0]:
+                    param.thisObject.engines.get("python").basePluginClass._cleanup(id)
+
+        unhooks.append(XposedBridge.hookMethod(
+            PluginsController.getClass().getDeclaredMethod("cleanupPlugin", String.getClass()),
+            PyMethodHook("<plugins-sdk>", CleanupPluginHook())
+        ))
+    except Exception:
+        for unhook in unhooks:
+            if unhook:
+                unhook.unhook()
+        raise
+
+    SafeModeImporter._hooks = unhooks
+
+
+def __start__():
+    try:
+        _remove_safe_mode_importers()
+        _reset_state()
+        if check_safemode():
+            X.BUILD_VERSION = _get_build_version()
+            setup_hooks()
+
+            if X.BUILD_VERSION >= 66999:
+                _set_elyx_state(f"starting, sdk {__version__}")
+                import elyxcore
+                elyxcore._setup()
+                _set_elyx_state(f"setup done, sdk {__version__}")
+
+        SafeModeImporter.I = True
+        return True
+    except Exception:
+        details = traceback.format_exc()
+        _set_elyx_state(f"failed, sdk {__version__}:\n{details}")
+        try:
+            from com.exteragram.messenger.utils import AppUtils
+            AppUtils.log("[Plugins-PySdk] Failed to initialize sdk: " + details)
+        except Exception:
+            sys.stderr.write("[Plugins-PySdk] Failed to initialize sdk: " + details + "\n")
+        return False
+
+
+def __stop__():
+    from extera_utils.lifecycle import stop_all
+    stop_all()
+    try:
+        _remove_safe_mode_importers()
+    except Exception:
+        sys.stderr.write(traceback.format_exc())
+
+    try:
+        for unhook in getattr(SafeModeImporter, "_hooks", []):
+            if unhook:
+                unhook.unhook()
+
+        from file_utils import FilesController
+        FilesController._stop()
+
+        if (X.BUILD_VERSION or 0) >= 66999:
+            from intents import IntentsManager
+            IntentsManager._stop()
+
+            import elyxcore
+            elyxcore._stop()
+    except Exception:
+        sys.stderr.write(traceback.format_exc())
+    finally:
+        SafeModeImporter._hooks = []
+        _reset_state()

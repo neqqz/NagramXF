@@ -83,10 +83,11 @@ def compile_required(stage: Path) -> None:
         )
 
 
-def build_archive(dest: Path, version: str) -> None:
+def build_archive(dest: Path, version: str, include_pyc: bool = True) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         stage = Path(tmp)
-        compile_required(stage)
+        if include_pyc:
+            compile_required(stage)
 
         dest.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -99,8 +100,9 @@ def build_archive(dest: Path, version: str) -> None:
 
             for path in source_files():
                 write(path.relative_to(SRC).as_posix(), path.read_bytes())
-            for module in REQUIRED_MODULES:
-                write(f"{module}.pyc", (stage / f"{module}.pyc").read_bytes())
+            if include_pyc:
+                for module in REQUIRED_MODULES:
+                    write(f"{module}.pyc", (stage / f"{module}.pyc").read_bytes())
             write("v.txt", version.encode("utf-8"))
 
 
@@ -148,9 +150,14 @@ def main() -> int:
         action="store_true",
         help="verify the committed archives match sdk_pysrc without writing",
     )
+    parser.add_argument(
+        "--no-pyc",
+        action="store_true",
+        help="skip precompiling .pyc files (useful when Python 3.11 is unavailable)",
+    )
     args = parser.parse_args()
 
-    if sys.version_info[:2] != REQUIRED_PYTHON:
+    if not args.no_pyc and sys.version_info[:2] != REQUIRED_PYTHON:
         raise SystemExit(
             "This script must run on Python "
             f"{REQUIRED_PYTHON[0]}.{REQUIRED_PYTHON[1]} to match the embedded "
@@ -190,7 +197,7 @@ def main() -> int:
     # The archives are byte-identical across ABIs (pure Python, no native code),
     # so build once and copy.
     primary = OUT_DIR / f"sdk-{ABIS[0]}.zip"
-    build_archive(primary, version)
+    build_archive(primary, version, include_pyc=not args.no_pyc)
     for abi in ABIS[1:]:
         shutil.copyfile(primary, OUT_DIR / f"sdk-{abi}.zip")
     (OUT_DIR / "v.txt").write_text(version, encoding="utf-8")

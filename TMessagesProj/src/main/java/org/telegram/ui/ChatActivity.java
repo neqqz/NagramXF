@@ -5148,6 +5148,9 @@ public class ChatActivity extends BaseFragment implements
             }
         };
         avatarContainer.setGlassMode();
+        if (NaConfig.INSTANCE.getNewChatHeaderStyle().Bool()) {
+            avatarContainer.setAvatarSizeInDp(38);
+        }
         avatarContainer.allowShorterStatus = true;
         avatarContainer.premiumIconHiddable = true;
         avatarContainer.allowDrawStories = dialog_id < 0 && !isTopic;
@@ -5639,6 +5642,9 @@ public class ChatActivity extends BaseFragment implements
             glassBackgroundDrawableFactory,
             BlurredBackgroundProviderImpl.topPanelChatActivity(themeDelegate),
             ChatObject.isForum(currentChat));
+        if (NaConfig.INSTANCE.getNewChatHeaderStyle().Bool()) {
+            actionBar.setDrawGlassMiddlePill(false);
+        }
         actionBar.setChatAvatarContainer(avatarContainer);
         final boolean isFeedTab = hasMainTabs && isFeedSearch();
         actionBar.setChatTitlePillLeftAligned(isFeedTab);

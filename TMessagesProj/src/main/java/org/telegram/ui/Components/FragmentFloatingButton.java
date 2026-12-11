@@ -35,6 +35,7 @@ import java.util.WeakHashMap;
 
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
+import com.exteragram.messenger.utils.ui.FabUiHelper;
 import xyz.nextalone.nagram.NaConfig;
 
 @SuppressLint("ViewConstructor")
@@ -124,7 +125,7 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
         ScaleStateListAnimator.apply(this);
         if (!isSubButton) {
             setOutlineProvider(createFabOutlineProvider());
-            setTranslationZ(dpf2(0.5f));
+            setTranslationZ(dpf2(FabUiHelper.getFabElevationDp()));
         }
 
         if (isSubButton) {
@@ -148,7 +149,7 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
             iBlur3Background = new BlurredBackgroundDrawable(iBlur3SourceColor);
             iBlur3Background.setColorProvider(iBlur3ColorProviderTabs);
             iBlur3Background.setStrokeWidth(dpf2(0.4f), dpf2(0.4f));
-            iBlur3Background.setPadding(dp(5.66f));
+            iBlur3Background.setPadding(dp(FabUiHelper.getSubFabPaddingDp()));
         }
 
         updateColors();
@@ -227,7 +228,7 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
             if (iBlur3ColorProviderTabs != null) {
                 iBlur3ColorProviderTabs.updateColors();
             }
-            int radius = useSquareFab() ? getSquareFabRadiusPx(dp(SIZE)) : dp(18);
+            int radius = dp(FabUiHelper.getSubFabBackgroundRadiusDp());
             if (iBlur3Background != null) {
                 if (radius != themedBackgroundShapeSize) {
                     iBlur3Background.setRadius(radius);
@@ -245,7 +246,7 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
             } else {
                 themedBackgroundShapeSize = radius;
                 themedBackgroundPressedColor = pressedColor;
-                setBackground(themedBackground = Theme.createInsetRoundRectDrawable(pressedColor, radius, dp(6)));
+                setBackground(themedBackground = Theme.createInsetRoundRectDrawable(pressedColor, radius, dp(FabUiHelper.getSubFabPaddingDp())));
             }
         } else {
             final int iconColor = Theme.getColor(Theme.key_chats_actionIcon, resourcesProvider);
@@ -255,7 +256,7 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
                 imageView.setColorFilter(iconColor, PorterDuff.Mode.SRC_IN);
             }
             progressView.setProgressColor(Theme.getColor(Theme.key_chats_actionIcon, resourcesProvider));
-            int size = Math.max(Math.min(getMeasuredWidth(), getMeasuredHeight()), dp(SIZE));
+            int size = Math.max(Math.min(getMeasuredWidth(), getMeasuredHeight()), dp(FabUiHelper.getFabSizeDp()));
             setOutlineProvider(createFabOutlineProvider());
             final int color = Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider);
             final int pressedColor = Theme.getColor(Theme.key_featuredStickers_addButtonPressed, resourcesProvider);
@@ -281,22 +282,22 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
     public static final int SIZE = 48;
 
     public static FrameLayout.LayoutParams createSubButtonLayoutParams() {
-        return LayoutHelper.createFrame(48, 48,
+        return LayoutHelper.createFrame(FabUiHelper.getFabSizeDp(), FabUiHelper.getFabSizeDp(),
                 (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.BOTTOM,
-                20, 0, 20, 14);
+                20, 0, 20, FabUiHelper.getSubFabBottomMarginDp());
     }
 
     public static FrameLayout.LayoutParams createDefaultLayoutParams() {
-        return LayoutHelper.createFrame(48, 48,
+        return LayoutHelper.createFrame(FabUiHelper.getFabSizeDp(), FabUiHelper.getFabSizeDp(),
                 (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.BOTTOM,
-                20, 0, 20, 14);
+                20, 0, 20, FabUiHelper.getFabBottomMarginDp());
     }
 
 
     public static FrameLayout.LayoutParams createDefaultLayoutParamsBig() {
-        return LayoutHelper.createFrame(56, 56,
+        return LayoutHelper.createFrame(FabUiHelper.LARGE_FAB_SIZE_DP, FabUiHelper.LARGE_FAB_SIZE_DP,
                 (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.BOTTOM,
-                20 /*24*/, 0, 20 /*24*/, 14 /*16*/);
+                20, 0, 20, FabUiHelper.getFabBottomMarginDp());
     }
 
     private float additionalTranslationY;

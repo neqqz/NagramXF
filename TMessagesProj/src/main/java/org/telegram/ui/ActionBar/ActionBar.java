@@ -216,6 +216,13 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     private boolean chatTitlePillLeftAligned;
     public boolean doNotDrawCenterGlass;
 
+    public void setDrawGlassMiddlePill(boolean drawGlassMiddlePill) {
+        if (doNotDrawCenterGlass == drawGlassMiddlePill) {
+            doNotDrawCenterGlass = !drawGlassMiddlePill;
+            invalidate();
+        }
+    }
+
     public void setGlassOnlyBack() {
         glassOnlyBack = true;
     }

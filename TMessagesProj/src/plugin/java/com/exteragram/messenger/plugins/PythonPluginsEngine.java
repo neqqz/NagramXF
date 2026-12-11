@@ -423,7 +423,10 @@ public class PythonPluginsEngine implements PluginsController.PluginsEngine {
         if (new File(sdkDir, moduleName + ".so").exists()) {
             return true;
         }
-        return new File(sdkDir, moduleName + ".pyc").exists();
+        if (new File(sdkDir, moduleName + ".pyc").exists()) {
+            return true;
+        }
+        return new File(sdkDir, moduleName + ".py").exists();
     }
 
     private static void deleteFileIfExists(File file) {

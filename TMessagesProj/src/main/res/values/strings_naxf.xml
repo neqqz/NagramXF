@@ -397,6 +397,15 @@
     <string name="CustomPillImportAdd">Add</string>
     <string name="CustomPillImportAdded">Pill added. Manage it in the pill stack settings</string>
     <string name="NewPlayerStyle">Material 3 music player</string>
+    <string name="MaterialDesign3" translatable="false">Material Design 3</string>
+    <string name="NewLoadingStyle">Loading style</string>
+    <string name="NewSliderStyle">Slider style</string>
+    <string name="NewSwitchStyle">Switch style</string>
+    <string name="NewChatHeaderStyle">Chat header</string>
+    <string name="BottomNavigationBarMode">Bottom navigation bar</string>
+    <string name="NewFabStyle">Floating button</string>
+    <string name="NewProfileActionsStyle">Profile buttons</string>
+    <string name="MaterialDesign3Info">Choose which UI components use Material Design 3 styling.</string>
     <string name="WavySeekBar">Wavy seek bar in music player</string>
     <string name="PlayerCoverColors">Player colors from cover art</string>
     <string name="Bitrate">Bitrate</string>

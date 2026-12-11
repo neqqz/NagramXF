@@ -109,6 +109,13 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     private int rightAvatarPadding = 0;
     private int avatarSizeInDp = 42;
     private boolean glassMode;
+
+    public void setAvatarSizeInDp(int sizeDp) {
+        if (avatarSizeInDp != sizeDp) {
+            avatarSizeInDp = sizeDp;
+            requestLayout();
+        }
+    }
     public void setGlassMode() {
         if (titleTextView != null) {
             titleTextView.setTextSizePx(dp(17.5f));

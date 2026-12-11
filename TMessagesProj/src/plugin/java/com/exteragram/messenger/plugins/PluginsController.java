@@ -187,6 +187,10 @@ public class PluginsController implements PluginsHooks {
             return isPlugin(file);
         }
 
+        default Map<String, String> parsePluginMetadata(String filePath) {
+            return null;
+        }
+
         List<SettingItem> loadPluginSettings(String pluginId);
 
         void loadPluginFromFile(String filePath, Plugin plugin, Utilities.Callback<String> callback, com.exteragram.messenger.plugins.pip.PipController.InstallerDelegate delegate);

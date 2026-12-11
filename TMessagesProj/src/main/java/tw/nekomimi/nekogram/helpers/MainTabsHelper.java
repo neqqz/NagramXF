@@ -5,6 +5,7 @@ import org.telegram.ui.MainTabsConfigManager;
 
 import java.util.ArrayList;
 
+import com.exteragram.messenger.utils.ui.tabs.MainTabsUiHelper;
 import xyz.nextalone.nagram.NaConfig;
 
 public final class MainTabsHelper {
@@ -26,11 +27,11 @@ public final class MainTabsHelper {
     }
 
     public static int getMainTabsHeight() {
-        return MAIN_TABS_HEIGHT;
+        return MainTabsUiHelper.isMaterial3NavigationBar() ? MainTabsUiHelper.getTabsViewHeightDp() : MAIN_TABS_HEIGHT;
     }
 
     public static int getMainTabsMargin() {
-        return MAIN_TABS_MARGIN;
+        return MainTabsUiHelper.isMaterial3NavigationBar() ? 0 : MAIN_TABS_MARGIN;
     }
 
     public static int getMainTabsHeightWithMargins() {
