@@ -590,7 +590,9 @@ class ElyxEngine(Base):
                 return
 
             lifecycle.begin(pluginId)
-            from elyxcore._importer import importer
+            from elyxcore._importer import PUBLIC_MODULE, _ElyxEnvironment, importer
+            if not isinstance(sys.modules.get(PUBLIC_MODULE), _ElyxEnvironment):
+                sys.modules.pop(PUBLIC_MODULE, None)
             importer.invalidate_caches()
             with lifecycle.plugin_context(pluginId):
                 main_file = importlib.import_module(main_file_path)

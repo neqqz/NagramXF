@@ -361,24 +361,6 @@ public class PythonPluginsEngine implements PluginsController.PluginsEngine {
             boolean started = startResult != null && startResult.toBoolean();
             accountHookDispatcher = started ? sdkVersionModule.get("_call_account_hook") : null;
             sdkInitialized = started;
-            // The SDK is now pure Python (bundled in assets/plugins_pysdk), so the
-            // Cython .so version / safe-mode checks that used to need patching are gone.
-            if (sdkInitialized) {
-                // "elyx" is the public alias of the "elyxcore" package (the zip only ships
-                // elyxcore/); force the import first so the alias registers.
-                try {
-                    PyObject elyxCoreModule = python.getModule("elyxcore");
-                    if (elyxCoreModule != null) {
-                        PyObject sysAlias = python.getModule("sys");
-                        PyObject modulesDict = sysAlias.get("modules");
-                        if (modulesDict != null) {
-                            modulesDict.callAttr("setdefault", "elyx", elyxCoreModule);
-                        }
-                    }
-                } catch (Throwable t) {
-                    FileLog.e("Failed to register elyx alias", t);
-                }
-            }
             PyObject versionAttr = sdkVersionModule.get("__version__");
             if (versionAttr != null) {
                 String version = versionAttr.toJava(String.class);
