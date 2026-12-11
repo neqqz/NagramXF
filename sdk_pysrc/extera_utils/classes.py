@@ -972,6 +972,7 @@ class _ManagedClassInterceptor(dynamic_proxy(Utilities.Callback3Return)):
         super().__init__()
         self._pyclass_ref = weakref.ref(pyclass)
         self.instances = weakref.WeakValueDictionary()
+        self._peers_by_identity = {}
         self.pending_init_args = []
 
     @property
@@ -1020,7 +1021,7 @@ class _ManagedClassInterceptor(dynamic_proxy(Utilities.Callback3Return)):
         return None
 
     @staticmethod
-    def _read_peer(instance):
+    def _read_peer_field(instance):
         try:
             return getattr(instance, _PYTHON_PEER_FIELD_NAME)
         except Exception:
@@ -1034,6 +1035,69 @@ class _ManagedClassInterceptor(dynamic_proxy(Utilities.Callback3Return)):
                 except Exception:
                     pass
             return None
+
+    def _register_peer_identity(self, instance, peer):
+        identity = System.identityHashCode(instance)
+        bucket = self._peers_by_identity.get(identity)
+        alive = [(jweak, entry) for jweak, entry in bucket if jweak.get() is not None] if bucket else []
+        alive.append((WeakReference(instance), peer))
+        self._peers_by_identity[identity] = alive
+
+    def _lookup_peer_by_identity(self, instance):
+        identity = System.identityHashCode(instance)
+        bucket = self._peers_by_identity.get(identity)
+        if not bucket:
+            return None
+        alive = []
+        matched = None
+        for jweak, entry in bucket:
+            ref = jweak.get()
+            if ref is None:
+                continue
+            alive.append((jweak, entry))
+            if matched is None or ref is instance:
+                matched = entry
+        if alive:
+            self._peers_by_identity[identity] = alive
+        else:
+            self._peers_by_identity.pop(identity, None)
+        return matched
+
+    def _remove_peer_identity(self, instance, peer):
+        identity = System.identityHashCode(instance)
+        bucket = self._peers_by_identity.get(identity)
+        if not bucket:
+            return
+        alive = [
+            (jweak, entry)
+            for jweak, entry in bucket
+            if jweak.get() is not None and entry is not peer
+        ]
+        if alive:
+            self._peers_by_identity[identity] = alive
+        else:
+            self._peers_by_identity.pop(identity, None)
+
+    def _retire_peer_identity(self, instance, peer):
+        identity = System.identityHashCode(instance)
+        bucket = self._peers_by_identity.get(identity)
+        if not bucket:
+            return
+        alive = []
+        for jweak, entry in bucket:
+            if jweak.get() is None:
+                continue
+            alive.append((jweak, _RETIRED if entry is peer else entry))
+        if alive:
+            self._peers_by_identity[identity] = alive
+        else:
+            self._peers_by_identity.pop(identity, None)
+
+    def _read_peer(self, instance):
+        peer = self._read_peer_field(instance)
+        if peer is not None:
+            return peer
+        return self._lookup_peer_by_identity(instance)
 
     def _get_or_create_peer(self, instance):
         peer = self._read_peer(instance)
@@ -1062,7 +1126,11 @@ class _ManagedClassInterceptor(dynamic_proxy(Utilities.Callback3Return)):
         object.__setattr__(peer, "_jweak", WeakReference(instance))
         object.__setattr__(peer, "_jinitialized", False)
         object.__setattr__(peer, "_jowner", owner)
-        _set_peer_field(instance, peer)
+        try:
+            _set_peer_field(instance, peer)
+        except Exception:
+            pass
+        self._register_peer_identity(instance, peer)
         self.instances[id(peer)] = peer
         return peer
 
@@ -1094,6 +1162,7 @@ class _ManagedClassInterceptor(dynamic_proxy(Utilities.Callback3Return)):
             setattr(instance, _PYTHON_PEER_FIELD_NAME, None)
         except Exception:
             pass
+        self._remove_peer_identity(instance, peer)
         self.instances.pop(id(peer), None)
         peer.__dict__.pop("_jthis", None)
         peer.__dict__.pop("_jweak", None)
@@ -1384,6 +1453,8 @@ class Base:
 
         interceptor = type(self).__jproxy_interceptor__
         if interceptor is not None:
+            if java_instance is not None:
+                interceptor._retire_peer_identity(java_instance, self)
             interceptor.instances.pop(id(self), None)
         return True
 

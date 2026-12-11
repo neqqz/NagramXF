@@ -122,7 +122,9 @@ class ElyxEngine(Base):
         if not file:
             return False
 
-        name = message_object.getDocumentName() if message_object else file.getName()
+        name = (message_object.getDocumentName() if message_object else None) or file.getName()
+        if not name:
+            return False
         if name in self.temp_file_names:
             self.temp_file_names.remove(name)
             return True

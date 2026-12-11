@@ -11,7 +11,7 @@ from __future__ import annotations
 import traceback
 
 
-__version__ = "1.4.9.14"
+__version__ = "1.4.9.15"
 __beta__ = False
 
 version_str = __version__
