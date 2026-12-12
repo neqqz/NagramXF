@@ -90,6 +90,7 @@ jobs:
           LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
         run: |
           export BUILD_TIMESTAMP=$(date +%s)
+          echo "::add-matcher::.github/android-errors.json"
           ./gradlew :TMessagesProj:assembleStaging -PcanaryBranding=true --build-cache
       - name: Upload Normal APKs
         uses: actions/upload-artifact@v4
