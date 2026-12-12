@@ -5,44 +5,66 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.R;
 
 public class LauncherIconController {
+    // Disabled by default; an existing launcher override can keep one active across an update.
+    private static final String[] RETIRED_ALIASES = {
+            "DefaultIcon", "GoogleIcon", "ColorfulIcon", "DarkGreenIcon", "NeonIcon", "NielloIcon", "BlueIcon", "BlurBlueIcon"
+    };
+
     public static void tryFixLauncherIconIfNeeded() {
+        LauncherIcon active = null;
         for (LauncherIcon icon : LauncherIcon.values()) {
             if (isEnabled(icon)) {
-                return;
+                active = icon;
+                break;
             }
         }
-
-        setIcon(LauncherIcon.DARKBLUE);
+        if (active == null || (!BuildConfig.CANARY && active == LauncherIcon.LOOP)) {
+            setIcon(LauncherIcon.BRAND);
+        }
+        // Restore a visible launcher before retiring the previous entry.
+        Context ctx = ApplicationLoader.applicationContext;
+        PackageManager pm = ctx.getPackageManager();
+        for (String key : RETIRED_ALIASES) {
+            ComponentName component = new ComponentName(ctx.getPackageName(), "org.telegram.messenger." + key);
+            if (pm.getComponentEnabledSetting(component) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
+                pm.setComponentEnabledSetting(component, PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, PackageManager.DONT_KILL_APP);
+            }
+        }
     }
 
     public static boolean isEnabled(LauncherIcon icon) {
         Context ctx = ApplicationLoader.applicationContext;
         int i = ctx.getPackageManager().getComponentEnabledSetting(icon.getComponentName(ctx));
-        return i == PackageManager.COMPONENT_ENABLED_STATE_ENABLED || i == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && icon == LauncherIcon.DARKBLUE;
+        return i == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                || (i == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && icon == LauncherIcon.BRAND);
     }
 
     public static void setIcon(LauncherIcon icon) {
         Context ctx = ApplicationLoader.applicationContext;
         PackageManager pm = ctx.getPackageManager();
+        // Keep a launcher entry available throughout the switch.
+        int state = icon == LauncherIcon.BRAND ? PackageManager.COMPONENT_ENABLED_STATE_DEFAULT : PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+        pm.setComponentEnabledSetting(icon.getComponentName(ctx), state, PackageManager.DONT_KILL_APP);
         for (LauncherIcon i : LauncherIcon.values()) {
-            pm.setComponentEnabledSetting(i.getComponentName(ctx), i == icon ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED :
-                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+            if (i != icon && isEnabled(i)) {
+                pm.setComponentEnabledSetting(i.getComponentName(ctx), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+            }
         }
     }
 
     public enum LauncherIcon {
-        DEFAULT("DefaultIcon", R.mipmap.ic_launcher_nagram, R.mipmap.icon_background_nagram, R.string.AppIconNagram),
-        GOOGLE("GoogleIcon", R.mipmap.icon_background_google, R.mipmap.icon_foreground_google, R.string.AppIconGoogle),
-        COLORFUL("ColorfulIcon", R.mipmap.icon_background_colorful, R.mipmap.icon_foreground_colorful, R.string.AppIconColorful),
-        DARKGREEN("DarkGreenIcon", R.mipmap.icon_background_darkgreen, R.mipmap.icon_foreground_darkgreen, R.string.AppIconDarkGreen),
-        NEON("NeonIcon", R.mipmap.icon_background_neon, R.mipmap.icon_foreground_neon, R.string.AppIconNeon),
-        NIELLO("NielloIcon", R.drawable.ic_launcher_nagram_round_niello_background, R.drawable.ic_launcher_nagram_round_niello_foreground, R.string.AppIconNiello),
-        BLUE("BlueIcon", R.color.nagram_block_round_background, R.drawable.ic_launcher_nagram_blue_foreground, R.string.AppIconBlue),
-        DARKBLUE("DarkBlueIcon", R.color.nagram_dark_blue_background, R.drawable.ic_launcher_nagram_dark_blue_foreground, R.string.AppIconDarkBlue),
-        BLURBLUE("BlurBlueIcon", R.drawable.ic_launcher_nagram_blur_blue_background, R.drawable.ic_launcher_nagram_blur_blue_foreground, R.string.AppIconBlurBlue),
+        // Keep the default component name stable so upgrades preserve launcher overrides.
+        BRAND("DarkBlueIcon", BuildConfig.CANARY ? R.color.nxf_type_bg : R.color.nxf_loop_bg,
+                BuildConfig.CANARY ? R.drawable.nxf_type_fg : R.drawable.nxf_loop_fg,
+                BuildConfig.CANARY ? R.string.AppIconCanary : R.string.AppIconLoop),
+        LOOP("LoopIcon", R.color.nxf_loop_bg, R.drawable.nxf_loop_fg, R.string.AppIconLoop),
+        SWALLOW("SwallowIcon", R.color.nxf_swallow_bg, R.drawable.nxf_swallow_fg, R.string.AppIconSwallow),
+        COURIER("CourierIcon", R.color.nxf_courier_bg, R.drawable.nxf_courier_fg, R.string.AppIconCourier),
+        FOLD("FoldIcon", R.drawable.nxf_fold_bg, R.drawable.nxf_fold_fg, R.string.AppIconFold),
         TELEGRAM("TelegramIcon", R.drawable.icon_background, R.mipmap.icon_foreground, R.string.AppIconTelegram),
         VINTAGE("VintageIcon", R.drawable.icon_6_background_sa, R.mipmap.icon_6_foreground_sa, R.string.AppIconVintage),
         AQUA("AquaIcon", R.drawable.icon_4_background_sa, R.mipmap.icon_foreground_sa, R.string.AppIconAqua),
@@ -75,10 +97,6 @@ public class LauncherIconController {
             this.foreground = foreground;
             this.title = title;
             this.premium = premium;
-        }
-
-        public boolean isNekoX() {
-            return this == DEFAULT;
         }
     }
 }

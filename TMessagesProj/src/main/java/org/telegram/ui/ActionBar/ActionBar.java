@@ -3085,4 +3085,3 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     }
     // --- Spring Animation ---
 }
-

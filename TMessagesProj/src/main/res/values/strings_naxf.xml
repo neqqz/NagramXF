@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="AppIconTelegram">Telegram</string>
-    <string name="AppIconNagram">Nagram</string>
     <!-- Pillstack (ported from exteragram/ayuGram) -->
     <string name="PillStackPills">Pill Stack</string>
     <string name="PillStackPillsInfo">Display interactive pills in the search field</string>
@@ -376,6 +375,7 @@
     <string name="SendPremiumEmojisSticker">Send as Sticker</string>
     <string name="SendPremiumEmojisLocal">Send as Local Emoji</string>
     <string name="LocalPremiumEmojiHint">You do not have a **Telegram Premium** subscription, so only users on **compatible clients** will be able to see this emoji.</string>
+    <string name="AppIconNagram">Nagram</string>
     <string name="IconPacks">Icon packs</string>
     <string name="IconPackFromFile">Install icon pack from file</string>
     <string name="PillFromFile">Install pill from file</string>
