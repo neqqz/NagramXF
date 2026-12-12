@@ -265,7 +265,7 @@ public class ProfileActionsView extends View {
     }
 
     public void setActionsColor(int color, boolean hasColorById) {
-        setActionsColor(color, 0, hasColorById);
+        setActionsColor(color, Color.WHITE, hasColorById);
     }
 
     public void setActionsColor(int color, int textColor, boolean hasColorById) {
