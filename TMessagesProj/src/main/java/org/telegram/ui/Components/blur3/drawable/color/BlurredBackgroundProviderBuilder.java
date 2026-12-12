@@ -23,6 +23,7 @@ public class BlurredBackgroundProviderBuilder implements BlurredBackgroundProvid
     private ColorProvider shadowColor;
     private ColorProvider strokeColorTop;
     private ColorProvider strokeColorBottom;
+    private ColorProvider strokeColorFull;
     private ColorProvider backgroundColor;
     private float strokeWidthTop, strokeWidthBottom, shadowRadius, shadowDx, shadowDy;
 
@@ -33,6 +34,12 @@ public class BlurredBackgroundProviderBuilder implements BlurredBackgroundProvid
 
     public BlurredBackgroundProviderBuilder setStrokeColorTop(@ColorInt int light, @ColorInt int dark) {
         strokeColorTop = create(light, dark);
+        return this;
+    }
+
+    // shortcut: kept for upstream call sites; the fork's drawable has no full-outline stroke, so this is not drawn yet
+    public BlurredBackgroundProviderBuilder setStrokeColorFull(@ColorInt int light, @ColorInt int dark) {
+        strokeColorFull = create(light, dark);
         return this;
     }
 

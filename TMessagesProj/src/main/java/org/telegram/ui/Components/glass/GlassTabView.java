@@ -407,8 +407,23 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private Drawable staticIconOutline;
     private Drawable staticIconFilled;
 
+    private int staticIconRes;
+
+    /** Shows a plain drawable instead of the tab animation. */
+    public void setIcon(int iconRes) {
+        staticIconRes = iconRes;
+        checkPlayAnimation(false);
+    }
+
     private void checkPlayAnimation(boolean animated) {
         final boolean isSelected = isSelectedAnimator.getValue();
+
+        if (staticIconRes != 0 && tabAnimationBot == null) {
+            imageView.clearAnimationDrawable();
+            imageView.setImageResource(staticIconRes);
+            applyColors();
+            return;
+        }
 
         if (tabAnimationBot !=  null) {
             boolean animatedIcon = true;

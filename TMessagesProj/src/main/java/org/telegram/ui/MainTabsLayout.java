@@ -61,6 +61,11 @@ public class MainTabsLayout extends AnimatedLinearLayout {
         }
     }
 
+    // shortcut: equal widths are the fill-available-width layout; upstream also checks that titles are visible
+    public void setEqualWidthWhenTitlesVisible(boolean equalWidth) {
+        setFillAvailableWidth(equalWidth);
+    }
+
     public void setFillAvailableWidth(boolean fillAvailableWidth) {
         if (this.fillAvailableWidth != fillAvailableWidth) {
             this.fillAvailableWidth = fillAvailableWidth;
