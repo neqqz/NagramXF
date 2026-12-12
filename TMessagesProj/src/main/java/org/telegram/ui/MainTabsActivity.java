@@ -1816,14 +1816,20 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             searchTabButton.setVisibility(View.GONE);
             tabsBarContainer.setTranslationX(0f);
             tabsBarContainer.setPadding(0, 0, 0, 0);
+            // params are null until the views are attached (first rebuildTabs in createView)
             ViewGroup.LayoutParams containerLp = tabsBarContainer.getLayoutParams();
-            if (containerLp.width != ViewGroup.LayoutParams.MATCH_PARENT || containerLp.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
+            if (containerLp == null) {
+                containerLp = new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                tabsBarContainer.setLayoutParams(containerLp);
+            } else if (containerLp.width != ViewGroup.LayoutParams.MATCH_PARENT || containerLp.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
                 containerLp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 containerLp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
                 tabsBarContainer.setLayoutParams(containerLp);
             }
             ViewGroup.LayoutParams tabsMatchLp = tabsView.getLayoutParams();
-            if (tabsMatchLp.width != ViewGroup.LayoutParams.MATCH_PARENT) {
+            if (tabsMatchLp == null) {
+                tabsView.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(MainTabsHelper.getMainTabsHeightWithMargins())));
+            } else if (tabsMatchLp.width != ViewGroup.LayoutParams.MATCH_PARENT) {
                 tabsMatchLp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 tabsView.setLayoutParams(tabsMatchLp);
             }
