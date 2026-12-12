@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="nxf_loop_bg">#1446D7</color>
+    <color name="nxf_swallow_bg">#E83E26</color>
+    <color name="nxf_courier_bg">#FFC43C</color>
+    <color name="nxf_type_bg">#191B1D</color>
+    <color name="nxf_paper">#FFF9E9</color>
+    <color name="nxf_ink">#19181A</color>
+    <string name="nxf_loop_path" translatable="false">M54 184 C85 160 79 100 111 100 C146 100 99 165 140 165 C198 165 202 59 125 59 C74 59 40 95 54 139</string>
+</resources>

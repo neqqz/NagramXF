@@ -79,6 +79,7 @@ pwd = pwd ?: System.getenv('ALIAS_PASS')
 
 def nativeTarget = System.getenv('NATIVE_TARGET') ?: ''
 def canaryApks = providers.gradleProperty('canaryApks').map { it.toBoolean() }.getOrElse(false)
+def canaryBranding = providers.gradleProperty('canaryBranding').map { it.toBoolean() }.getOrElse(canaryApks)
 if (canaryApks && !nativeTarget.isBlank()) {
     throw new GradleException('Canary APKs require all ABIs for each flavor; unset NATIVE_TARGET.')
 }
@@ -218,6 +219,8 @@ android {
         buildConfigField 'boolean', 'DEBUG_VERSION', 'false'
         buildConfigField 'boolean', 'DEBUG_PRIVATE_VERSION', 'false'
         buildConfigField 'boolean', 'BUNDLE', 'false'
+        buildConfigField 'boolean', 'CANARY', 'false'
+        manifestPlaceholders.launcherIcon = '@mipmap/ic_launcher_nxf_loop'
 
         externalNativeBuild {
             cmake {
@@ -273,6 +276,10 @@ android {
         }
 
         staging {
+            if (canaryBranding) {
+                buildConfigField 'boolean', 'CANARY', 'true'
+                manifestPlaceholders.launcherIcon = '@mipmap/ic_launcher_nxf_type'
+            }
             debuggable = false
             jniDebuggable = false
             minifyEnabled = true
