@@ -1123,7 +1123,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             }
         }
 
-        tabsViewWrapper.setPadding(systemInsets.left, 0, systemInsets.right, navigationBarHeight);
+        if (MainTabsUiHelper.isMaterial3NavigationBar()) {
+            MainTabsUiHelper.applyTabsBottomInset(tabsView, tabsViewWrapper, systemInsets.left, systemInsets.right, navigationBarHeight);
+        } else {
+            tabsViewWrapper.setPadding(systemInsets.left, 0, systemInsets.right, navigationBarHeight);
+        }
 
         final WindowInsetsCompat consumed = isUpdateLayoutVisible ?
             insets.inset(0, 0, 0, navigationBarHeight) : insets;
@@ -1299,7 +1303,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         final float visibleFactor = animatorTabsVisible.getFloatValue();
         final float scrollHideFactor = animatorTabsScrollHide.getFloatValue();
         final float combinedFactor = visibleFactor * (1f - scrollHideFactor);
-        final float scale = lerp(0.85f, 1f, combinedFactor);
+        final float scale = MainTabsUiHelper.isMaterial3NavigationBar() ? 1f : lerp(0.85f, 1f, combinedFactor);
         final int scrollHideOffset = dp(MainTabsHelper.getMainTabsHeight() + MainTabsHelper.getMainTabsMargin() * 2);
 
         tabsViewWrapper.setTranslationY(lerp(hiddenY, normalY, visibleFactor) + scrollHideOffset * scrollHideFactor);
@@ -1446,9 +1450,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         final float visibleFactor = animatorTabsVisible.getFloatValue() * (1f - animatorTabsScrollHide.getFloatValue());
         final boolean captureTabs = !isBottomBarHidden() && !tabletLayout && visibleFactor > 0;
-        final float bottom = contentView.getHeight() - navigationBarHeight - dp(MainTabsHelper.getMainTabsMargin())
-            + (tabsViewWrapper != null ? tabsViewWrapper.getTranslationY() : 0);
-        final float top = bottom - dp(MainTabsHelper.getMainTabsHeight());
+        final boolean material3Bar = MainTabsUiHelper.isMaterial3NavigationBar();
+        final float tabsShiftY = tabsViewWrapper != null ? tabsViewWrapper.getTranslationY() : 0;
+        // the Material 3 bar is edge to edge and includes the system inset in its own height
+        final float bottom = material3Bar
+            ? contentView.getHeight() + tabsShiftY
+            : contentView.getHeight() - navigationBarHeight - dp(MainTabsHelper.getMainTabsMargin()) + tabsShiftY;
+        final float top = bottom - dp(MainTabsHelper.getMainTabsHeight()) - (material3Bar ? navigationBarHeight : 0);
 
         for (int a = 0, N = fragmentsArr.size(); a < N; a++) {
             final BaseFragment fragment = fragmentsArr.valueAt(a).fragment;
@@ -1803,6 +1811,24 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     private void repositionSearchButton() {
         if (searchTabButton == null || tabsView == null || tabsViewWrapper == null || tabsBarContainer == null) return;
+        if (MainTabsUiHelper.isMaterial3NavigationBar()) {
+            // edge-to-edge bar: no search pill, tabs fill the width, height comes from applyTabsBottomInset
+            searchTabButton.setVisibility(View.GONE);
+            tabsBarContainer.setTranslationX(0f);
+            tabsBarContainer.setPadding(0, 0, 0, 0);
+            ViewGroup.LayoutParams containerLp = tabsBarContainer.getLayoutParams();
+            if (containerLp.width != ViewGroup.LayoutParams.MATCH_PARENT || containerLp.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
+                containerLp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                containerLp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                tabsBarContainer.setLayoutParams(containerLp);
+            }
+            ViewGroup.LayoutParams tabsMatchLp = tabsView.getLayoutParams();
+            if (tabsMatchLp.width != ViewGroup.LayoutParams.MATCH_PARENT) {
+                tabsMatchLp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                tabsView.setLayoutParams(tabsMatchLp);
+            }
+            return;
+        }
         boolean show = NaConfig.INSTANCE.getMainTabsShowSearchButton().Bool() && !isBottomBarHidden();
 
         ViewGroup.LayoutParams tabsBaseLp = tabsView.getLayoutParams();
