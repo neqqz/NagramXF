@@ -669,6 +669,36 @@ object NaConfig {
             ConfigItem.configTypeString,
             ""
         )
+    val pushServiceTypeUnifiedFcmVapidKey =
+        addConfig(
+            "PushServiceTypeUnifiedFcmVapidKey",
+            ConfigItem.configTypeString,
+            ""
+        )
+    val pushServiceTypeUnifiedSimple =
+        addConfig(
+            "PushServiceTypeUnifiedSimple",
+            ConfigItem.configTypeString,
+            ""
+        )
+    val pushServiceTypeUnifiedWebPushPrivateKey =
+        addConfig(
+            "PushServiceTypeUnifiedWebPushPrivateKey",
+            ConfigItem.configTypeString,
+            ""
+        )
+    val pushServiceTypeUnifiedWebPushPublicKey =
+        addConfig(
+            "PushServiceTypeUnifiedWebPushPublicKey",
+            ConfigItem.configTypeString,
+            ""
+        )
+    val pushServiceTypeUnifiedWebPushAuthSecret =
+        addConfig(
+            "PushServiceTypeUnifiedWebPushAuthSecret",
+            ConfigItem.configTypeString,
+            ""
+        )
     val sendMp4DocumentAsVideo =
         addConfig(
             "SendMp4DocumentAsVideo",
@@ -2255,6 +2285,9 @@ object NaConfig {
                     o.value = o.defaultValue
                     getPreferences().edit().remove(o.key).apply()
                 }
+            }
+            if (notificationIcon.Int() !in 0..3) {
+                notificationIcon.changed(notificationIcon.defaultValue)
             }
             configLoaded = true
         }
