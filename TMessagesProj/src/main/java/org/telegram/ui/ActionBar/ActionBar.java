@@ -2380,6 +2380,8 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
         if (lastRightDrawable instanceof AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable) {
             ((AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable) lastRightDrawable).setParentView(titleTextView[0]);
+            // the emoji may have loaded while it had no parent, so nothing would redraw it until a scroll
+            titleTextView[0].invalidate();
         }
     }
 
