@@ -805,6 +805,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 titleTextView[0].setRightDrawable(lastRightDrawable = rightDrawable);
                 if (attached && lastRightDrawable instanceof AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable) {
                     ((AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable) lastRightDrawable).setParentView(titleTextView[0]);
+                    ((AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable) lastRightDrawable).attach();
                 }
                 titleTextView[0].setRightDrawableOnClick(rightDrawableOnClickListener);
             }
@@ -2380,7 +2381,8 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
         if (lastRightDrawable instanceof AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable) {
             ((AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable) lastRightDrawable).setParentView(titleTextView[0]);
-            // the emoji may have loaded while it had no parent, so nothing would redraw it until a scroll
+            // owner may have attached before the drawable existed; attach() is idempotent
+            ((AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable) lastRightDrawable).attach();
             titleTextView[0].invalidate();
         }
     }
