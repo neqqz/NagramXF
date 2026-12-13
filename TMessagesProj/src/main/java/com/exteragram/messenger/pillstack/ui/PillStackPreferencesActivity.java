@@ -18,6 +18,10 @@ import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Cells.TextCheckCell;
+import org.telegram.ui.Cells.TextInfoPrivacyCell;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.ItemOptions;
+import org.telegram.messenger.AndroidUtilities;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -37,7 +41,6 @@ public class PillStackPreferencesActivity extends BaseReorderManagerActivity {
     }
 
     private static final int MENU_RESET = 1;
-    private static final int MENU_INSTALL = 2;
 
     private int settingsHeaderRow;
     private int infiniteScrollingRow;
@@ -48,6 +51,7 @@ public class PillStackPreferencesActivity extends BaseReorderManagerActivity {
     private int activeRowStart;
     private int activeRowEnd;
 
+    private int installRow;
     private int activeShadowRow;
 
     private int hiddenHeaderRow;
@@ -105,11 +109,6 @@ public class PillStackPreferencesActivity extends BaseReorderManagerActivity {
     public View createView(Context context) {
         View view = super.createView(context);
 
-        ActionBarMenuItem installItem = simpleActionBar != null
-                ? simpleActionBar.createMenu().addItem(MENU_INSTALL, R.drawable.msg_add)
-                : actionBar.createMenu().addItem(MENU_INSTALL, R.drawable.msg_add);
-        installItem.setContentDescription(org.telegram.messenger.LocaleController.getString(R.string.PillFromFile));
-        installItem.setOnClickListener(v -> tw.nekomimi.nekogram.helpers.PackImport.pick(this));
         resetItem = addResetMenuItem(MENU_RESET);
         resetItem.setOnClickListener(v -> resetToDefault());
         updateResetButtonVisibility();
@@ -191,21 +190,20 @@ public class PillStackPreferencesActivity extends BaseReorderManagerActivity {
 
         boolean hasActive = !PillStackConfig.activePills.isEmpty();
         boolean hasHidden = !PillStackConfig.hiddenPills.isEmpty();
-        settingsShadowRow = (hasActive || hasHidden) ? addRow() : -1;
+        settingsShadowRow = addRow();
 
-        activeHeaderRow = -1;
+        activeHeaderRow = addRow();
         activeRowStart = -1;
         activeRowEnd = -1;
         if (hasActive) {
-            activeHeaderRow = addRow();
             activeRowStart = rowCount;
             for (int i = 0; i < PillStackConfig.activePills.size(); i++) {
                 addRow();
             }
             activeRowEnd = rowCount - 1;
         }
-
-        activeShadowRow = (hasActive && hasHidden) ? addRow() : -1;
+        installRow = addRow();
+        activeShadowRow = addRow();
 
         hiddenHeaderRow = -1;
         hiddenRowStart = -1;
@@ -253,9 +251,60 @@ public class PillStackPreferencesActivity extends BaseReorderManagerActivity {
             ((TextCheckCell) view).setChecked(PillStackConfig.infiniteScrolling);
             return;
         }
+        if (position == installRow) {
+            tw.nekomimi.nekogram.helpers.PackImport.pick(this);
+            return;
+        }
         Integer pillId = getPillIdAtRow(position);
         if (pillId == null) return;
+        showPillOptions(pillId, view);
+    }
 
+    @Override
+    protected boolean onItemLongClick(View view, int position, float x, float y) {
+        Integer pillId = getPillIdAtRow(position);
+        if (pillId == null) return super.onItemLongClick(view, position, x, y);
+        showPillOptions(pillId, view);
+        return true;
+    }
+
+    private void showPillOptions(int pillId, View anchor) {
+        boolean active = PillStackConfig.activePills.contains(pillId);
+        boolean hidden = PillStackConfig.hiddenPills.contains(pillId);
+        boolean[] toggle = {false};
+        ItemOptions options = ItemOptions.makeOptions(this, anchor);
+        if (active) {
+            options.add(R.drawable.menu_hide_gift, getString(R.string.Hide), () -> toggle[0] = true);
+        } else if (hidden) {
+            options.add(R.drawable.msg_view_file, getString(R.string.Show), () -> toggle[0] = true);
+        }
+        options.setOnDismiss(() -> {
+            if (toggle[0]) {
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (fragmentView != null) togglePill(pillId);
+                }, 150);
+            }
+        });
+        if (pillId == PillStackConfig.PillType.WEATHER.id) {
+            options.add(R.drawable.msg_settings, getString(R.string.Settings),
+                    () -> presentFragment(new com.exteragram.messenger.pillstack.ui.pills.weather.WeatherSettingsActivity()));
+        }
+        if (com.exteragram.messenger.pillstack.custom.CustomPillStore.isCustomId(pillId)) {
+            options.add(R.drawable.msg_delete, getString(R.string.Delete), true, () -> {
+                com.exteragram.messenger.pillstack.custom.CustomPillStore.delete(pillId);
+                PillStackConfig.activePills.remove(Integer.valueOf(pillId));
+                PillStackConfig.hiddenPills.remove(Integer.valueOf(pillId));
+                itemDetails.remove(pillId);
+                saveAndRefresh();
+            });
+        }
+        if (org.telegram.messenger.LocaleController.isRTL) {
+            options.setGravity(android.view.Gravity.LEFT);
+        }
+        options.show();
+    }
+
+    private void togglePill(int pillId) {
         List<String> oldItems = buildItemIdentifiers();
 
         if (PillStackConfig.activePills.contains(pillId)) {
@@ -362,7 +411,10 @@ public class PillStackPreferencesActivity extends BaseReorderManagerActivity {
             if (position == infiniteScrollingRow) {
                 return TYPE_CHECK;
             }
-            if (position == settingsShadowRow || position == activeShadowRow) {
+            if (position == activeShadowRow) {
+                return TYPE_INFO_PRIVACY;
+            }
+            if (position == settingsShadowRow) {
                 return TYPE_SHADOW;
             }
             return TYPE_TEXT;
@@ -391,8 +443,18 @@ public class PillStackPreferencesActivity extends BaseReorderManagerActivity {
                             PillStackConfig.infiniteScrolling, false);
                     break;
                 }
+                case TYPE_INFO_PRIVACY: {
+                    ((TextInfoPrivacyCell) holder.itemView).setText(getString(R.string.PillStackPillsSettingsInfo));
+                    break;
+                }
                 case TYPE_TEXT: {
                     TextCell cell = (TextCell) holder.itemView;
+                    if (position == installRow) {
+                        cell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
+                        cell.setTextAndIcon(getString(R.string.PillFromFile), R.drawable.msg_add, false);
+                        break;
+                    }
+                    cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);
                     Integer pillId = getPillIdAtRow(position);
                     ItemInfo info = pillId != null ? itemDetails.get(pillId) : null;
                     if (info != null) {

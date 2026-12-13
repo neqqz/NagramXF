@@ -5,7 +5,7 @@
     <string name="PillStackPillsInfo">Интерактивные виджеты в поле поиска</string>
     <string name="PillStackActivePills">Активные капсулы</string>
     <string name="PillStackHiddenPills">Скрытые капсулы</string>
-    <string name="PillStackPillsSettingsInfo">Нажмите на капсулу, чтобы переключить видимость. Удерживайте для перетаскивания.</string>
+    <string name="PillStackPillsSettingsInfo">Настройте видимые капсулы. Нажмите на капсулу, чтобы открыть меню, перетаскивайте за маркер для изменения порядка.</string>
     <string name="PillStackInfiniteScrolling">Бесконечная прокрутка</string>
     <string name="WeatherPill">Погода</string>
     <string name="WeatherPillTopInfo">Показывать капсулу погоды рядом с поиском с температурой и условиями в вашем местоположении.</string>

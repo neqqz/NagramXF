@@ -6,7 +6,7 @@
     <string name="PillStackPillsInfo">Display interactive pills in the search field</string>
     <string name="PillStackActivePills">Active Pills</string>
     <string name="PillStackHiddenPills">Hidden Pills</string>
-    <string name="PillStackPillsSettingsInfo">Tap a pill to toggle its visibility. Long-press and drag to reorder.</string>
+    <string name="PillStackPillsSettingsInfo">Configure which pills will be visible. Tap a pill to open its menu, drag the handle to change the display order.</string>
     <string name="PillStackInfiniteScrolling">Infinite Scrolling</string>
     <string name="WeatherPill">Weather</string>
     <string name="WeatherPillTopInfo">Show a weather pill next to the search bar with temperature and conditions at your location.</string>
