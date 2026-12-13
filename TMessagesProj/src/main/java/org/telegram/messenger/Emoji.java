@@ -139,6 +139,55 @@ public class Emoji {
         }
     }
 
+    public static void preloadEmojisSync(CharSequence cs) {
+        if (TextUtils.isEmpty(cs)) {
+            return;
+        }
+        ArrayList<EmojiSpanRange> emojis = parseEmojis(cs);
+        for (int i = 0; i < emojis.size(); i++) {
+            final CharSequence code = emojis.get(i).code;
+            final DrawableInfo info = getDrawableInfo(code);
+            if (info != null) {
+                if (emojiBmp[info.page][info.page2] == null) {
+                    Bitmap bitmap = decodeEmojiBitmap(info.page, info.page2);
+                    if (bitmap != null) {
+                        emojiBmp[info.page][info.page2] = bitmap;
+                    }
+                }
+            } else {
+                EmojiDrawable ed = getEmojiDrawable(code);
+                if (ed != null) {
+                    ed.preload();
+                }
+            }
+        }
+    }
+
+    private static Bitmap decodeEmojiBitmap(final byte page, final short page2) {
+        Bitmap bitmap = null;
+        if (NekoConfig.useSystemEmoji.Bool() || isSelectedEmojiPack) {
+            int emojiSize = 66;
+            bitmap = Bitmap.createBitmap(emojiSize, emojiSize, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bitmap);
+            EmojiHelper.drawEmojiFont(
+                    canvas,
+                    0,
+                    0,
+                    EmojiHelper.getInstance().getCurrentTypeface(),
+                    fixEmoji(EmojiData.data[page][page2]),
+                    emojiSize
+            );
+        } else {
+            try {
+                final EmojiPack emojiPack = EmojiPack.getInstance();
+                bitmap = emojiPack.getEmoji(page, page2);
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        }
+        return bitmap;
+    }
+
     private static int memoryUsage;
 
     private static void loadEmoji(final byte page, final short page2) {
@@ -148,27 +197,7 @@ public class Emoji {
             }
             loadingEmoji[page][page2] = true;
             Utilities.globalQueue.postRunnable(() -> {
-                Bitmap bitmap = null;
-                if (NekoConfig.useSystemEmoji.Bool() || isSelectedEmojiPack) {
-                    int emojiSize = 66;
-                    bitmap = Bitmap.createBitmap(emojiSize, emojiSize, Bitmap.Config.ARGB_8888);
-                    Canvas canvas = new Canvas(bitmap);
-                    EmojiHelper.drawEmojiFont(
-                            canvas,
-                            0,
-                            0,
-                            EmojiHelper.getInstance().getCurrentTypeface(),
-                            fixEmoji(EmojiData.data[page][page2]),
-                            emojiSize
-                    );
-                } else {
-                try {
-                    final EmojiPack emojiPack = EmojiPack.getInstance();
-                    bitmap = emojiPack.getEmoji(page, page2);
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-                }
+                Bitmap bitmap = decodeEmojiBitmap(page, page2);
                 if (bitmap != null) {
                     emojiBmp[page][page2] = bitmap;
                     AndroidUtilities.cancelRunOnUIThread(invalidateUiRunnable);

@@ -724,6 +724,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         if (NaConfig.INSTANCE.getCustomTitleUserName().Bool() && titleScrollNonFitText) {
             titleTextView[i].setScrollNonFitText(true);
         }
+        NotificationCenter.listenEmojiLoading(titleTextView[i]);
     }
 
     private boolean isCenterTitle;
