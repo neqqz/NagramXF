@@ -1524,6 +1524,10 @@ public class AnimatedEmojiDrawable extends Drawable {
         private final Runnable invalidateRunnable = this::invalidate;
         @Override
         public void invalidate() {
+            // the view actually drawing us (drawable callback) may differ from parentView, e.g. the second title view
+            if (getCallback() != null) {
+                invalidateSelf();
+            }
             if (parentView != null) {
                 if (invalidateParent && parentView.getParent() instanceof View) {
                     ((View) parentView.getParent()).invalidate();
