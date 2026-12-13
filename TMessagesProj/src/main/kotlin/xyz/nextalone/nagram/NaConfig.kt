@@ -2286,7 +2286,7 @@ object NaConfig {
                     getPreferences().edit().remove(o.key).apply()
                 }
             }
-            if (notificationIcon.Int() !in 0..3) {
+            if (notificationIcon.Int() !in 0..4) {
                 notificationIcon.changed(notificationIcon.defaultValue)
             }
             configLoaded = true

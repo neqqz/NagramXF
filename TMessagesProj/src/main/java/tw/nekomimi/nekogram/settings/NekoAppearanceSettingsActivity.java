@@ -125,7 +125,8 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
             getString(R.string.NagramX),
             getString(R.string.AppIconLoop),
             getString(R.string.Nagram),
-            getString(R.string.NekoX)
+            getString(R.string.NekoX),
+            getString(R.string.AppIconTelegram)
     }, null));
     private final AbstractConfigCell tabletModeRow = cellGroup.appendCell(new ConfigCellSelectBox(null, NekoConfig.tabletMode, new String[]{
             getString(R.string.TabletModeDefault),

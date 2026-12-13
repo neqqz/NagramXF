@@ -6768,6 +6768,7 @@ public class NotificationsController extends BaseController implements Notificat
             case 0 -> R.drawable.nagramx_notification;
             case 2 -> R.drawable.nagram_notification;
             case 3 -> R.drawable.neko_notification;
+            case 4 -> R.drawable.notification;
             default -> R.drawable.nxf_loop_notification;
         };
     }
