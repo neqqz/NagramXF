@@ -533,4 +533,7 @@
     <string name="PlayerYandexLoginFailed">Не удалось войти в Яндекс Музыку.</string>
     <string name="PlayerYandexLogout">Выйти из Яндекс Музыки</string>
     <string name="PlayerYandexLogoutInfo">Видеошоты перестанут показываться, пока вы снова не войдёте.</string>
+    <string name="BasePacks">Базовые наборы</string>
+    <string name="BaseIconPackInfo">Базовый набор иконок используется, когда не включён ни один установленный набор.</string>
+    <string name="IconPacksHint">Нажмите, чтобы включить или отключить набор. Удерживайте, чтобы удалить.</string>
 </resources>

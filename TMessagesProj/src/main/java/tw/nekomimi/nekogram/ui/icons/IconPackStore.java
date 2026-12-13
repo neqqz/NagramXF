@@ -239,6 +239,13 @@ public final class IconPackStore {
         setActive(id);
     }
 
+    public static void deletePack(String id) {
+        if (id.equals(getActivePackId())) {
+            setActive(null);
+        }
+        delete(new File(root(), id));
+    }
+
     public static void deleteActivePack() {
         Pack current = active();
         if (current != null) {

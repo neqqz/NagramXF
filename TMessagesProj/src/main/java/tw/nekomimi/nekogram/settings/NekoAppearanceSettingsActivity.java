@@ -106,7 +106,7 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
 
         @Override
         public void onClick(View view) {
-            showIconReplacementsDialog();
+            presentFragment(new com.exteragram.messenger.icons.ui.IconPacksActivity());
         }
     });
     private final AbstractConfigCell wavySeekBarRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getWavySeekBar()));
@@ -375,92 +375,6 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
     @Override
     public String getTitle() {
         return getString(R.string.Appearance);
-    }
-
-    private void showIconReplacementsDialog() {
-        Context context = getParentActivity();
-        if (context == null) {
-            return;
-        }
-
-        String[] builtIn = new String[]{
-                getString(R.string.Default),
-                getString(R.string.IconReplacementSolar),
-                getString(R.string.IconReplacementRemix),
-        };
-        List<IconPackStore.PackInfo> customPacks = IconPackStore.getInstalledPacks();
-        String activePackId = IconPackStore.getActivePackId();
-        int currentBuiltIn = NaConfig.INSTANCE.getIconReplacements().Int();
-
-        AlertDialog.Builder builder = new AlertDialog.Builder(context, getResourceProvider());
-        builder.setTitle(getString(R.string.IconReplacements));
-
-        ScrollView scrollView = new ScrollView(context);
-        LinearLayout linearLayout = new LinearLayout(context);
-        linearLayout.setOrientation(LinearLayout.VERTICAL);
-        scrollView.addView(linearLayout);
-        builder.setView(scrollView);
-
-        Runnable notifyChanged = () -> {
-            if (listAdapter != null) {
-                int idx = cellGroup.rows.indexOf(iconReplacementsRow);
-                if (idx >= 0) {
-                    listAdapter.notifyItemChanged(idx);
-                }
-            }
-            if (getParentLayout() != null) {
-                getParentLayout().rebuildAllFragmentViews(false, false);
-            }
-            tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
-        };
-
-        for (int i = 0; i < builtIn.length; i++) {
-            final int index = i;
-            RadioColorCell cell = new RadioColorCell(context, getResourceProvider());
-            cell.setPadding(AndroidUtilities.dp(4), 0, AndroidUtilities.dp(4), 0);
-            cell.setCheckColor(
-                    Theme.getColor(Theme.key_radioBackground, getResourceProvider()),
-                    Theme.getColor(Theme.key_dialogRadioBackgroundChecked, getResourceProvider())
-            );
-            cell.setTextAndValue(builtIn[i], activePackId == null && i == currentBuiltIn);
-            cell.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector, getResourceProvider()), 2));
-            linearLayout.addView(cell);
-            cell.setOnClickListener(v -> {
-                IconPackStore.activatePack(null);
-                NaConfig.INSTANCE.getIconReplacements().setConfigInt(index);
-                notifyChanged.run();
-                builder.getDismissRunnable().run();
-            });
-        }
-
-        for (IconPackStore.PackInfo pack : customPacks) {
-            RadioColorCell cell = new RadioColorCell(context, getResourceProvider());
-            cell.setPadding(AndroidUtilities.dp(4), 0, AndroidUtilities.dp(4), 0);
-            cell.setCheckColor(
-                    Theme.getColor(Theme.key_radioBackground, getResourceProvider()),
-                    Theme.getColor(Theme.key_dialogRadioBackgroundChecked, getResourceProvider())
-            );
-            cell.setTextAndValue(pack.name, activePackId != null && activePackId.equals(pack.id));
-            cell.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector, getResourceProvider()), 2));
-            linearLayout.addView(cell);
-            cell.setOnClickListener(v -> {
-                IconPackStore.activatePack(pack.id);
-                notifyChanged.run();
-                builder.getDismissRunnable().run();
-            });
-        }
-
-        builder.setPositiveButton(getString(R.string.IconPackFromFile), (d, w) -> PackImport.pick(this));
-        if (activePackId != null) {
-            builder.setNeutralButton(getString(R.string.Delete), (d, w) -> {
-                IconPackStore.deleteActivePack();
-                notifyChanged.run();
-            });
-        }
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-
-        AlertDialog dialog = builder.create();
-        showDialog(dialog);
     }
 
     private void reloadAvatarCorners() {

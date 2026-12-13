@@ -471,4 +471,7 @@
     <string name="PlayerYandexLoginFailed">Couldn\'t log in to Yandex Music.</string>
     <string name="PlayerYandexLogout">Log Out of Yandex Music</string>
     <string name="PlayerYandexLogoutInfo">Videoshots will stop showing until you log in again.</string>
+    <string name="BasePacks">Base Packs</string>
+    <string name="BaseIconPackInfo">The base icon pack is used when no installed pack is enabled.</string>
+    <string name="IconPacksHint">Tap to enable or disable a pack. Hold to delete.</string>
 </resources>
