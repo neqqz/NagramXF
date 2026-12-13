@@ -21,6 +21,15 @@ import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.ItemOptions;
+import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.messenger.LocaleController;
+import com.exteragram.messenger.pillstack.custom.CustomPillIO;
+import com.exteragram.messenger.pillstack.custom.CustomPillSpec;
+import com.exteragram.messenger.pillstack.custom.CustomPillStore;
+import com.exteragram.messenger.pillstack.custom.CustomPillTemplates;
+import com.exteragram.messenger.pillstack.custom.ui.CustomPillEditorActivity;
+import com.exteragram.messenger.pillstack.custom.ui.PillTemplatesSheet;
 import org.telegram.messenger.AndroidUtilities;
 
 import java.util.ArrayList;
@@ -51,6 +60,7 @@ public class PillStackPreferencesActivity extends BaseReorderManagerActivity {
     private int activeRowStart;
     private int activeRowEnd;
 
+    private int createRow;
     private int installRow;
     private int activeShadowRow;
 
@@ -96,13 +106,24 @@ public class PillStackPreferencesActivity extends BaseReorderManagerActivity {
 
     @Override
     public void onActivityResultFragment(int requestCode, int resultCode, android.content.Intent data) {
-        tw.nekomimi.nekogram.helpers.PackImport.onResult(this, requestCode, resultCode, data, () -> {
-            for (PillRegistry.PillInfo info : PillRegistry.getRegisteredPills()) {
-                itemDetails.put(info.id(), new ItemInfo(info.name(), info.iconRes(), info.iconColorTop(), info.iconColorBottom()));
-            }
-            updateRows();
-        });
+        tw.nekomimi.nekogram.helpers.PackImport.onResult(this, requestCode, resultCode, data, this::refreshPills);
         super.onActivityResultFragment(requestCode, resultCode, data);
+    }
+
+    private void refreshPills() {
+        for (PillRegistry.PillInfo info : PillRegistry.getRegisteredPills()) {
+            itemDetails.put(info.id(), new ItemInfo(info.name(), info.iconRes(), info.iconColorTop(), info.iconColorBottom()));
+        }
+        updateRows();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        // the editor may have created or renamed a pill while this screen was in the back stack
+        if (fragmentView != null) {
+            refreshPills();
+        }
     }
 
     @Override
@@ -202,6 +223,7 @@ public class PillStackPreferencesActivity extends BaseReorderManagerActivity {
             }
             activeRowEnd = rowCount - 1;
         }
+        createRow = addRow();
         installRow = addRow();
         activeShadowRow = addRow();
 
@@ -251,6 +273,10 @@ public class PillStackPreferencesActivity extends BaseReorderManagerActivity {
             ((TextCheckCell) view).setChecked(PillStackConfig.infiniteScrolling);
             return;
         }
+        if (position == createRow) {
+            createPill();
+            return;
+        }
         if (position == installRow) {
             tw.nekomimi.nekogram.helpers.PackImport.pick(this);
             return;
@@ -289,19 +315,59 @@ public class PillStackPreferencesActivity extends BaseReorderManagerActivity {
             options.add(R.drawable.msg_settings, getString(R.string.Settings),
                     () -> presentFragment(new com.exteragram.messenger.pillstack.ui.pills.weather.WeatherSettingsActivity()));
         }
-        if (com.exteragram.messenger.pillstack.custom.CustomPillStore.isCustomId(pillId)) {
-            options.add(R.drawable.msg_delete, getString(R.string.Delete), true, () -> {
-                com.exteragram.messenger.pillstack.custom.CustomPillStore.delete(pillId);
-                PillStackConfig.activePills.remove(Integer.valueOf(pillId));
-                PillStackConfig.hiddenPills.remove(Integer.valueOf(pillId));
-                itemDetails.remove(pillId);
-                saveAndRefresh();
-            });
+        CustomPillSpec spec = CustomPillStore.get(pillId);
+        if (spec != null) {
+            options.add(R.drawable.msg_edit, getString(R.string.Edit), () -> presentFragment(new CustomPillEditorActivity(pillId)))
+                    .add(R.drawable.msg_link, getString(R.string.CustomPillDuplicate), () -> duplicatePill(spec))
+                    .add(R.drawable.msg_share, getString(R.string.ShareFile), () -> CustomPillIO.share(this, spec))
+                    .add(R.drawable.msg_copy, getString(R.string.Copy), () -> CustomPillIO.copy(this, spec))
+                    .add(R.drawable.msg_delete, getString(R.string.Delete), true, () -> confirmDeletePill(spec));
         }
         if (org.telegram.messenger.LocaleController.isRTL) {
             options.setGravity(android.view.Gravity.LEFT);
         }
         options.show();
+    }
+
+    private void createPill() {
+        if (!CustomPillStore.canCreate()) {
+            BulletinFactory.of(this).createErrorBulletin(LocaleController.formatString(R.string.CustomPillLimitReached, CustomPillStore.MAX_PILLS)).show();
+            return;
+        }
+        showDialog(new PillTemplatesSheet(this,
+                template -> presentFragment(new CustomPillEditorActivity(CustomPillTemplates.create(template.id()))),
+                spec -> CustomPillIO.showImport(this, spec)));
+    }
+
+    private void duplicatePill(CustomPillSpec spec) {
+        int id = CustomPillStore.allocateId();
+        if (id == 0) {
+            BulletinFactory.of(this).createErrorBulletin(LocaleController.formatString(R.string.CustomPillLimitReached, CustomPillStore.MAX_PILLS)).show();
+            return;
+        }
+        CustomPillSpec copy = spec.copy();
+        copy.id = id;
+        String suffix = " " + getString(R.string.CustomPillCopySuffix);
+        if (copy.name.length() + suffix.length() <= CustomPillSpec.MAX_NAME) {
+            copy.name += suffix;
+        }
+        CustomPillStore.save(copy, false, CustomPillStore.getSecrets(spec.id), CustomPillStore.getResponse(spec.id));
+        refreshPills();
+    }
+
+    private void confirmDeletePill(CustomPillSpec spec) {
+        new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                .setTitle(getString(R.string.CustomPillDeleteTitle))
+                .setMessage(AndroidUtilities.replaceTags(LocaleController.formatString(R.string.CustomPillDeleteText, spec.name)))
+                .setPositiveButton(getString(R.string.Delete), (d, w) -> {
+                    CustomPillStore.delete(spec.id);
+                    PillStackConfig.activePills.remove(Integer.valueOf(spec.id));
+                    PillStackConfig.hiddenPills.remove(Integer.valueOf(spec.id));
+                    itemDetails.remove(spec.id);
+                    saveAndRefresh();
+                })
+                .setNegativeButton(getString(R.string.Cancel), null)
+                .show();
     }
 
     private void togglePill(int pillId) {
@@ -449,9 +515,10 @@ public class PillStackPreferencesActivity extends BaseReorderManagerActivity {
                 }
                 case TYPE_TEXT: {
                     TextCell cell = (TextCell) holder.itemView;
-                    if (position == installRow) {
+                    if (position == createRow || position == installRow) {
                         cell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
-                        cell.setTextAndIcon(getString(R.string.PillFromFile), R.drawable.msg_add, false);
+                        cell.setTextAndIcon(position == createRow ? getString(R.string.CustomPillCreate) : getString(R.string.PillFromFile),
+                                position == createRow ? R.drawable.msg_add : R.drawable.msg_download, false);
                         break;
                     }
                     cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);
