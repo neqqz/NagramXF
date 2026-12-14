@@ -155,7 +155,6 @@ public abstract class PillSheet extends BottomSheetWithRecyclerListView {
     }
 
     protected void setSegmented(boolean segmented) {
-        recyclerListView.setSegmentedSectionsEnabled(segmented);
     }
 
     protected void update() {

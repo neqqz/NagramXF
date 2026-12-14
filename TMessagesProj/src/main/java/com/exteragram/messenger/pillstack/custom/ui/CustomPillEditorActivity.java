@@ -37,10 +37,10 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.exteragram.messenger.utils.ui.PopupUtils;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
-import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.Insets;
 import androidx.core.view.WindowInsetsCompat;
 
@@ -61,7 +61,6 @@ import com.google.gson.JsonObject;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.BotWebViewVibrationEffect;
-import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
@@ -71,16 +70,11 @@ import org.telegram.ui.Cells.EditTextCell;
 import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.BulletinFactory;
-import org.telegram.ui.Components.FragmentSearchField;
 import org.telegram.ui.Components.IconBackgroundColors;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.ScaleStateListAnimator;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
-import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
-import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProvider;
-import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProviderBuilder;
-import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
 import org.telegram.ui.Stories.recorder.Weather;
 
 import java.util.ArrayList;
@@ -238,40 +232,51 @@ public class CustomPillEditorActivity extends BasePreferencesActivity {
         }
     }
 
-    @Override
-    protected View createPinnedHeader(@NonNull Context context, @NonNull BlurredBackgroundDrawableViewFactory glassFactory) {
-        FragmentSearchField searchField = new FragmentSearchField(context, getResourceProvider());
-        searchField.setPadding(dp(4), dp(4), dp(4), dp(4));
-        BlurredBackgroundProvider searchBackground = new BlurredBackgroundProviderBuilder(getResourceProvider())
-                .setBackgroundColor((r, isDark) -> {
-                    int fieldColor = ColorUtils.compositeColors(Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, r), isDark ? 0.07f : 0.05f), Theme.getColor(Theme.key_windowBackgroundWhite, r));
-                    float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f;
-                    return BlurredBackgroundProviderImpl.solveSrcColor(Theme.getColor(Theme.key_windowBackgroundGray, r), fieldColor, alpha);
-                })
-                .setStrokeColorTop(0x11000000, 0x06FFFFFF)
-                .setStrokeColorBottom(0x20000000, 0x11FFFFFF)
-                .setShadowColor(0x20000000, 0x04FFFFFF)
-                .setShadowLayer(AndroidUtilities.dpf2(2.667f), 0, AndroidUtilities.dpf2(0.85f))
-                .setStrokeWidth(AndroidUtilities.dpf2(0.4f), AndroidUtilities.dpf2(0.4f))
-                .build();
-        searchField.setupBlurredBackground(glassFactory.create(searchField, searchBackground));
-        searchField.setBlurredBackgroundVisibility(1f);
-        searchField.setClickable(true);
-        searchField.editText.setEnabled(false);
-        searchField.editText.setHint(LocaleController.getString(R.string.SearchChats));
-        FrameLayout pillContainer = new FrameLayout(context);
-        pillContainer.setClipChildren(false);
-        searchField.addView(pillContainer, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT, 6, 0, 6, 0));
+    private int getPinnedHeaderOffset() {
+        return dp(56);
+    }
+
+    private View createPinnedHeader(Context context) {
+        FrameLayout header = new FrameLayout(context);
         previewPill = new CustomPill(context, getResourceProvider(), spec);
-        pillContainer.addView(previewPill);
-        searchField.setPillHost(pillContainer);
-        return searchField;
+        header.addView(previewPill, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
+        return header;
+    }
+
+    @Override
+    protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
+        return false;
+    }
+
+    private void showListDialog(UItem item, CharSequence[] options, String title, int current, PopupUtils.OnItemClickListener onSelected) {
+        showListDialog(item, options, null, title, current, onSelected);
+    }
+
+    private void showListDialog(UItem item, CharSequence[] options, int[] icons, String title, int current, PopupUtils.OnItemClickListener onSelected) {
+        if (getParentActivity() == null) {
+            return;
+        }
+        PopupUtils.showDialog(options, icons, title, current, getParentActivity(), i -> {
+            if (current == i) {
+                return;
+            }
+            onSelected.onClick(i);
+            View v = listView.findViewByItemId(item.id);
+            if (v instanceof TextCell) {
+                ((TextCell) v).setValue(options[i], true);
+            }
+            listView.adapter.update(true);
+        }, getResourceProvider(), icons == null);
     }
 
     @Override
     public View createView(Context context) {
         createFields(context);
         View view = super.createView(context);
+        FrameLayout.LayoutParams listParams = (FrameLayout.LayoutParams) listView.getLayoutParams();
+        listParams.topMargin = getPinnedHeaderOffset();
+        listView.setLayoutParams(listParams);
+        ((FrameLayout) view).addView(createPinnedHeader(context), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 56, Gravity.TOP));
         actionBar.setAllowOverlayTitle(true);
         actionBar.createMenu().addItem(MENU_DONE, R.drawable.ic_ab_done).setContentDescription(LocaleController.getString(R.string.Save));
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {

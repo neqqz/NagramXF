@@ -691,4 +691,8 @@
     <string name="CustomPillCreate">Создать виджет</string>
     <string name="CustomPillDuplicate">Дублировать</string>
     <string name="CustomPillCopySuffix">(копия)</string>
+    <string name="CustomPillEdit">Изменить виджет</string>
+    <string name="CustomPillUpdatedAt">Обновлено в %1$s</string>
+    <string name="CustomPillSecretRequired">Нужен ключ</string>
+    <string name="CustomPillUpdatedDate">Обновлено %1$s</string>
 </resources>

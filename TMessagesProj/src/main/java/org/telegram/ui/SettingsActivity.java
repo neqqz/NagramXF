@@ -1448,7 +1448,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
 
             public void setColor(int topColor, int bottomColor) {
-                gradient = new LinearGradient(0, 0, 0, dp(28), new int[] { topColor, bottomColor }, new float[] { 0, 1 }, Shader.TileMode.CLAMP);
+                setColor(topColor, bottomColor, false);
+            }
+
+            public void setColor(int topColor, int bottomColor, boolean applyMonet) {
+                int monetColor = Theme.getColor(Theme.key_chats_actionBackground);
+                gradient = new LinearGradient(0, 0, 0, dp(28), new int[] { applyMonet ? monetColor : topColor, applyMonet ? monetColor : bottomColor }, new float[] { 0, 1 }, Shader.TileMode.CLAMP);
                 paint.setShader(gradient);
             }
 

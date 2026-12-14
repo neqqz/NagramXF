@@ -172,13 +172,16 @@ public final class CustomPillIO {
             FileLog.e(e);
             return;
         }
-        fragment.showDialog(new ShareAlert(fragment.getParentActivity(), null, null, file.getAbsolutePath(), null, null, false, null, null, false, false, false, null, null) {
-            @Override
-            protected void onSend(LongSparseArray<TLRPC.Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
-                if (showToast) {
-                    AndroidUtilities.runOnUIThread(() -> BulletinFactory.of(fragment).createSimpleBulletin(R.raw.forward, LocaleController.getString(R.string.CustomPillShared)).show(), 250);
-                }
-            }
-        });
+        // the fork's ShareAlert cannot send a local file, so hand the .pill file to the system share sheet
+        try {
+            android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(fragment.getParentActivity(), org.telegram.messenger.ApplicationLoader.getApplicationId() + ".provider", file);
+            android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_SEND);
+            intent.setType("application/octet-stream");
+            intent.putExtra(android.content.Intent.EXTRA_STREAM, uri);
+            intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            fragment.getParentActivity().startActivity(android.content.Intent.createChooser(intent, LocaleController.getString(R.string.ShareFile)));
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
     }
 }

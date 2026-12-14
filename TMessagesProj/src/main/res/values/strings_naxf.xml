@@ -629,4 +629,8 @@
     <string name="CustomPillCreate">Create Pill</string>
     <string name="CustomPillDuplicate">Duplicate</string>
     <string name="CustomPillCopySuffix">(copy)</string>
+    <string name="CustomPillEdit">Edit Pill</string>
+    <string name="CustomPillUpdatedAt">Updated at %1$s</string>
+    <string name="CustomPillSecretRequired">Key required</string>
+    <string name="CustomPillUpdatedDate">Updated %1$s</string>
 </resources>

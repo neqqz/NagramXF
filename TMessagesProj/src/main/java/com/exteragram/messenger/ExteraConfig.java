@@ -33,6 +33,14 @@ public final class ExteraConfig {
     public static boolean useOfficialNews;
     public static boolean showFeedUnreadCounter = true;
 
+    public static int getSectionRadiusDp() {
+        return 12;
+    }
+
+    public static boolean getSectionsSeparatedHeaders() {
+        return false;
+    }
+
     private ExteraConfig() {
     }
 
