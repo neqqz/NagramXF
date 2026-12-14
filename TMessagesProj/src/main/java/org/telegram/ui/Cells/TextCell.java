@@ -60,6 +60,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
     public final RLottieImageView imageView;
     private Switch checkBox;
     private ImageView valueImageView;
+    private boolean isIcon;
     public int leftPadding;
     private boolean needDivider;
     public int offsetFromImage = 71;
@@ -207,10 +208,18 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
             subtitleView.measure(MeasureSpec.makeMeasureSpec(width - dp(71 + leftPadding) - valueWidth, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
         }
         if (imageView.getVisibility() == VISIBLE) {
-            imageView.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST));
+            if (isIcon) {
+                imageView.measure(MeasureSpec.makeMeasureSpec(dp(24), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(31), MeasureSpec.EXACTLY));
+            } else {
+                imageView.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST));
+            }
         }
         if (valueImageView.getVisibility() == VISIBLE) {
-            valueImageView.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST));
+            if (isIcon) {
+                valueImageView.measure(MeasureSpec.makeMeasureSpec(dp(24), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(31), MeasureSpec.EXACTLY));
+            } else {
+                valueImageView.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST));
+            }
         }
         if (checkBox != null) {
             checkBox.measure(MeasureSpec.makeMeasureSpec(dp(38), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(22), MeasureSpec.EXACTLY));
@@ -1082,6 +1091,52 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
             subtitleView.setText(charSequence);
         } else {
             subtitleView.setVisibility(View.GONE);
+        }
+    }
+
+    public void reset() {
+        isIcon = false;
+        imageView.setScaleType(ImageView.ScaleType.CENTER);
+        valueImageView.setScaleType(ImageView.ScaleType.CENTER);
+        textView.setText("");
+        valueTextView.setText("", false);
+        valueSpoilersTextView.setText("");
+        imageView.setVisibility(GONE);
+        valueTextView.setVisibility(GONE);
+        valueSpoilersTextView.setVisibility(GONE);
+        valueImageView.setVisibility(GONE);
+    }
+
+    public void setIsIcon(boolean isIcon) {
+        this.isIcon = isIcon;
+        imageView.setScaleType(isIcon ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER);
+        valueImageView.setScaleType(isIcon ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER);
+    }
+
+    public void setTextAndIconAndValueDrawable(CharSequence text, Drawable icon, Drawable valueDrawable, boolean divider) {
+        offsetFromImage = 71;
+        imageLeft = 21;
+
+        textView.setText(text);
+        textView.setRightDrawable(null);
+
+        valueTextView.setText(valueText = null, false);
+        valueTextView.setVisibility(GONE);
+        valueSpoilersTextView.setVisibility(GONE);
+
+        imageView.setColorFilter(null);
+        imageView.setImageDrawable(icon);
+        imageView.setVisibility(VISIBLE);
+        imageView.setPadding(0, dp(6), 0, 0);
+
+        valueImageView.setVisibility(VISIBLE);
+        valueImageView.setImageDrawable(valueDrawable);
+
+        needDivider = divider;
+        setWillNotDraw(!needDivider);
+
+        if (checkBox != null) {
+            checkBox.setVisibility(GONE);
         }
     }
 }

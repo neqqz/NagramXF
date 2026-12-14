@@ -297,20 +297,12 @@ public class PillStackPreferencesActivity extends BaseReorderManagerActivity {
     private void showPillOptions(int pillId, View anchor) {
         boolean active = PillStackConfig.activePills.contains(pillId);
         boolean hidden = PillStackConfig.hiddenPills.contains(pillId);
-        boolean[] toggle = {false};
         ItemOptions options = ItemOptions.makeOptions(this, anchor);
         if (active) {
-            options.add(R.drawable.menu_hide_gift, getString(R.string.Hide), () -> toggle[0] = true);
+            options.add(R.drawable.menu_hide_gift, getString(R.string.Hide), () -> toggleLater(pillId));
         } else if (hidden) {
-            options.add(R.drawable.msg_view_file, getString(R.string.Show), () -> toggle[0] = true);
+            options.add(R.drawable.msg_view_file, getString(R.string.Show), () -> toggleLater(pillId));
         }
-        options.setOnDismiss(() -> {
-            if (toggle[0]) {
-                AndroidUtilities.runOnUIThread(() -> {
-                    if (fragmentView != null) togglePill(pillId);
-                }, 150);
-            }
-        });
         if (pillId == PillStackConfig.PillType.WEATHER.id) {
             options.add(R.drawable.msg_settings, getString(R.string.Settings),
                     () -> presentFragment(new com.exteragram.messenger.pillstack.ui.pills.weather.WeatherSettingsActivity()));
@@ -327,6 +319,12 @@ public class PillStackPreferencesActivity extends BaseReorderManagerActivity {
             options.setGravity(android.view.Gravity.LEFT);
         }
         options.show();
+    }
+
+    private void toggleLater(int pillId) {
+        AndroidUtilities.runOnUIThread(() -> {
+            if (fragmentView != null) togglePill(pillId);
+        }, 200);
     }
 
     private void createPill() {
@@ -374,12 +372,12 @@ public class PillStackPreferencesActivity extends BaseReorderManagerActivity {
         List<String> oldItems = buildItemIdentifiers();
 
         if (PillStackConfig.activePills.contains(pillId)) {
-            PillStackConfig.activePills.remove(pillId);
+            PillStackConfig.activePills.remove(Integer.valueOf(pillId));
             if (!PillStackConfig.hiddenPills.contains(pillId)) {
                 PillStackConfig.hiddenPills.add(0, pillId);
             }
         } else if (PillStackConfig.hiddenPills.contains(pillId)) {
-            PillStackConfig.hiddenPills.remove(pillId);
+            PillStackConfig.hiddenPills.remove(Integer.valueOf(pillId));
             PillStackConfig.activePills.add(pillId);
         }
 
