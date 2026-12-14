@@ -288,4 +288,130 @@ public final class IconPackStore {
         }
         builder.show();
     }
+
+    // ---- editing (the format stays exteraGram's: metadata.json + icon files) ----
+
+    private static File packDir(String id) throws IOException {
+        if (!IconPackZip.isValidId(id) || id.startsWith(".")) throw new IOException("Invalid pack id");
+        return new File(root(), id);
+    }
+
+    private static JSONObject readMeta(File dir) throws Exception {
+        File metadata = new File(dir, "metadata.json");
+        if (metadata.length() > 256 * 1024) throw new IOException("metadata.json is too large");
+        return new JSONObject(new String(Files.readAllBytes(metadata.toPath()), StandardCharsets.UTF_8));
+    }
+
+    private static void writeMeta(String id, File dir, JSONObject json) throws Exception {
+        Files.write(new File(dir, "metadata.json").toPath(), json.toString(2).getBytes(StandardCharsets.UTF_8));
+        if (id.equals(getActivePackId())) {
+            // the edited pack is the active one: drop decoded bitmaps and re-read it
+            cache.evictAll();
+            loaded = false;
+        }
+    }
+
+    /** Creates an empty pack and returns its id. */
+    public static String createPack(String name, String author) throws Exception {
+        String id = "pack_" + System.currentTimeMillis();
+        File dir = packDir(id);
+        if (!dir.mkdirs()) throw new IOException("Cannot create " + dir);
+        JSONObject json = new JSONObject();
+        json.put("packId", id);
+        json.put("packName", name);
+        json.put("author", author);
+        json.put("version", "1.0");
+        json.put("icons", new JSONObject());
+        writeMeta(id, dir, json);
+        return id;
+    }
+
+    public static void updatePackInfo(String id, String name, String author) throws Exception {
+        File dir = packDir(id);
+        JSONObject json = readMeta(dir);
+        json.put("packName", name);
+        json.put("author", author);
+        writeMeta(id, dir, json);
+    }
+
+    public static PackInfo getPack(String id) {
+        try {
+            Pack pack = read(packDir(id));
+            return pack == null ? null : new PackInfo(pack.id, pack.name, pack.author);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /** Names of the drawables this pack replaces, sorted. */
+    public static List<String> getPackIcons(String id) {
+        List<String> names = new ArrayList<>();
+        try {
+            Pack pack = read(packDir(id));
+            if (pack != null) names.addAll(pack.icons.keySet());
+        } catch (IOException ignored) {
+        }
+        java.util.Collections.sort(names);
+        return names;
+    }
+
+    /** Saves an image as the replacement for the drawable iconName (a raster image or an .svg). */
+    public static void setIcon(String id, String iconName, File source, String extension) throws Exception {
+        if (!iconName.matches("[A-Za-z0-9_]{1,128}")) throw new IOException("Bad icon name");
+        extension = extension.toLowerCase(java.util.Locale.ROOT);
+        if (!extension.matches("png|webp|jpg|jpeg|svg")) throw new IOException("Unsupported image type");
+        if (source.length() > 10L << 20) throw new IOException("Image is too large");
+        if (!extension.equals("svg")) {
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(source.getPath(), options);
+            if (options.outWidth <= 0 || options.outHeight <= 0) throw new IOException("Not an image");
+        }
+        File dir = packDir(id);
+        JSONObject json = readMeta(dir);
+        JSONObject icons = json.optJSONObject("icons");
+        if (icons == null) icons = new JSONObject();
+        String old = icons.optString(iconName, null);
+        String relative = "icons/" + iconName + "." + extension;
+        File target = IconPackZip.inside(dir, relative);
+        target.getParentFile().mkdirs();
+        Files.copy(source.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        if (old != null && !old.equals(relative)) IconPackZip.inside(dir, old).delete();
+        icons.put(iconName, relative);
+        json.put("icons", icons);
+        writeMeta(id, dir, json);
+    }
+
+    public static void removeIcon(String id, String iconName) throws Exception {
+        File dir = packDir(id);
+        JSONObject json = readMeta(dir);
+        JSONObject icons = json.optJSONObject("icons");
+        if (icons == null || !icons.has(iconName)) return;
+        IconPackZip.inside(dir, icons.getString(iconName)).delete();
+        icons.remove(iconName);
+        writeMeta(id, dir, json);
+    }
+
+    /** Zips the pack to a shareable .icons file in the cache directory. */
+    public static File export(String id) throws Exception {
+        File dir = packDir(id);
+        Pack pack = read(dir);
+        if (pack == null) throw new IOException("Broken pack");
+        File out = new File(ApplicationLoader.applicationContext.getCacheDir(), pack.name.replaceAll("[\\\\/:*?\"<>|\\s]+", "_") + ".icons");
+        try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(new java.io.FileOutputStream(out))) {
+            zipFile(zip, new File(dir, "metadata.json"), "metadata.json");
+            for (File file : pack.icons.values()) {
+                if (file.isFile()) {
+                    zipFile(zip, file, dir.getCanonicalFile().toPath().relativize(file.toPath()).toString().replace(File.separatorChar, '/'));
+                }
+            }
+        }
+        return out;
+    }
+
+    private static void zipFile(java.util.zip.ZipOutputStream zip, File file, String entry) throws IOException {
+        zip.putNextEntry(new java.util.zip.ZipEntry(entry));
+        Files.copy(file.toPath(), zip);
+        zip.closeEntry();
+    }
 }

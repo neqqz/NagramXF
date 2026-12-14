@@ -49,6 +49,7 @@ public class IconPacksActivity extends BaseNekoSettingsActivity {
     private int baseShadowRow;
     private int customHeaderRow;
     private int customStartRow;
+    private int createRow;
     private int installRow;
     private int hintRow;
 
@@ -82,6 +83,7 @@ public class IconPacksActivity extends BaseNekoSettingsActivity {
         customHeaderRow = packs.isEmpty() ? -1 : addRow();
         customStartRow = rowCount;
         rowCount += packs.size();
+        createRow = addRow();
         installRow = addRow();
         hintRow = addRow();
 
@@ -94,6 +96,41 @@ public class IconPacksActivity extends BaseNekoSettingsActivity {
     public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
         PackImport.onResult(this, requestCode, resultCode, data, this::updateRows);
         super.onActivityResultFragment(requestCode, resultCode, data);
+    }
+
+    private void createPack() {
+        if (getParentActivity() == null) {
+            return;
+        }
+        android.widget.EditText edit = new android.widget.EditText(getParentActivity());
+        edit.setSingleLine(true);
+        edit.setHint(getString(R.string.IconPackNewName));
+        edit.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+        android.widget.FrameLayout frame = new android.widget.FrameLayout(getParentActivity());
+        frame.setPadding(AndroidUtilities.dp(24), 0, AndroidUtilities.dp(24), 0);
+        frame.addView(edit);
+        new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                .setTitle(getString(R.string.IconPackCreate))
+                .setView(frame)
+                .setPositiveButton(getString(R.string.Create), (d, w) -> {
+                    String name = edit.getText().toString().trim();
+                    if (name.isEmpty()) {
+                        return;
+                    }
+                    try {
+                        presentFragment(new IconPackEditorActivity(IconPackStore.createPack(name, "")));
+                    } catch (Exception e) {
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.error, String.valueOf(e.getMessage())).show();
+                    }
+                })
+                .setNegativeButton(getString(R.string.Cancel), null)
+                .show();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        updateRows();
     }
 
     private void applyChange() {
@@ -110,6 +147,8 @@ public class IconPacksActivity extends BaseNekoSettingsActivity {
             IconPackStore.activatePack(null);
             NaConfig.INSTANCE.getIconReplacements().setConfigInt(position - baseStartRow);
             applyChange();
+        } else if (position == createRow) {
+            createPack();
         } else if (position == installRow) {
             PackImport.pick(this);
         } else if (position >= customStartRow && position < customStartRow + packs.size()) {
@@ -127,6 +166,7 @@ public class IconPacksActivity extends BaseNekoSettingsActivity {
         }
         IconPackStore.PackInfo pack = packs.get(position - customStartRow);
         ItemOptions options = ItemOptions.makeOptions(this, view);
+        options.add(R.drawable.msg_edit, getString(R.string.Edit), () -> presentFragment(new IconPackEditorActivity(pack.id)));
         options.add(R.drawable.msg_delete, getString(R.string.Delete), true, () -> {
             IconPackStore.deletePack(pack.id);
             applyChange();
@@ -153,7 +193,7 @@ public class IconPacksActivity extends BaseNekoSettingsActivity {
         public int getItemViewType(int position) {
             if (position == baseHeaderRow || position == customHeaderRow) return TYPE_HEADER;
             if (position == baseShadowRow || position == hintRow) return TYPE_INFO_PRIVACY;
-            if (position == installRow) return TYPE_TEXT;
+            if (position == installRow || position == createRow) return TYPE_TEXT;
             return TYPE_RADIO;
         }
 
@@ -173,7 +213,11 @@ public class IconPacksActivity extends BaseNekoSettingsActivity {
                 case TYPE_TEXT: {
                     TextCell cell = (TextCell) holder.itemView;
                     cell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
-                    cell.setTextAndIcon(getString(R.string.IconPackFromFile), R.drawable.msg_add, false);
+                    if (position == createRow) {
+                        cell.setTextAndIcon(getString(R.string.IconPackCreate), R.drawable.msg_edit, true);
+                    } else {
+                        cell.setTextAndIcon(getString(R.string.IconPackFromFile), R.drawable.msg_add, false);
+                    }
                     break;
                 }
                 case TYPE_RADIO: {

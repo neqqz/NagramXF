@@ -695,4 +695,15 @@
     <string name="CustomPillUpdatedAt">Обновлено в %1$s</string>
     <string name="CustomPillSecretRequired">Нужен ключ</string>
     <string name="CustomPillUpdatedDate">Обновлено %1$s</string>
+    <string name="IconPackCreate">Создать набор</string>
+    <string name="IconPackEdit">Набор иконок</string>
+    <string name="IconPackName">Название</string>
+    <string name="IconPackAuthor">Автор</string>
+    <string name="IconPackAddIcon">Заменить иконку</string>
+    <string name="IconPackIcons">Заменённые иконки</string>
+    <string name="IconPackExport">Поделиться набором</string>
+    <string name="IconPackInfoHeader">Набор</string>
+    <string name="IconPackEmptyHint">Название и автор показываются в списке наборов.</string>
+    <string name="IconPackEditorHint">Нажми на иконку, чтобы выбрать новую картинку, удерживай, чтобы убрать. PNG, WebP, JPEG или SVG. Чтобы применить изменения, перезапусти приложение.</string>
+    <string name="IconPackNewName">Новый набор иконок</string>
 </resources>

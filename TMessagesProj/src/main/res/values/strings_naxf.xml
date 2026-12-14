@@ -633,4 +633,15 @@
     <string name="CustomPillUpdatedAt">Updated at %1$s</string>
     <string name="CustomPillSecretRequired">Key required</string>
     <string name="CustomPillUpdatedDate">Updated %1$s</string>
+    <string name="IconPackCreate">Create pack</string>
+    <string name="IconPackEdit">Icon pack</string>
+    <string name="IconPackName">Name</string>
+    <string name="IconPackAuthor">Author</string>
+    <string name="IconPackAddIcon">Replace an icon</string>
+    <string name="IconPackIcons">Replaced icons</string>
+    <string name="IconPackExport">Share pack</string>
+    <string name="IconPackInfoHeader">Pack</string>
+    <string name="IconPackEmptyHint">The name and author are shown in the packs list.</string>
+    <string name="IconPackEditorHint">Tap an icon to pick a new image, hold to remove it. PNG, WebP, JPEG or SVG. Restart the app to apply changes.</string>
+    <string name="IconPackNewName">New icon pack</string>
 </resources>
