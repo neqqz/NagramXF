@@ -52876,7 +52876,10 @@ public class ChatActivity extends BaseFragment implements
                     options.add(OPTION_TRANSLATE);
                     icons.add(R.drawable.msg_translate);
                 }*/
-                if ((allowEdit || chatMode == MODE_WELCOME_MESSAGES) && !GroupedIconsView.useGroupedIcons()) {
+                if (chatMode == MODE_WELCOME_MESSAGES) {
+                    allowEdit = true;
+                }
+                if (allowEdit && !GroupedIconsView.useGroupedIcons()) {
                     items.add(LocaleController.getString(R.string.Edit));
                     options.add(OPTION_EDIT);
                     icons.add(R.drawable.msg_edit);
@@ -53063,9 +53066,11 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
                 allowDelete = true;
-                items.add(LocaleController.getString(chatMode == MODE_SAVED && threadMessageId != getUserConfig().getClientUserId() ? R.string.Remove : R.string.Delete));
-                options.add(OPTION_DELETE);
-                icons.add(deleteIconRes);
+                if (!GroupedIconsView.useGroupedIcons()) {
+                    items.add(LocaleController.getString(chatMode == MODE_SAVED && threadMessageId != getUserConfig().getClientUserId() ? R.string.Remove : R.string.Delete));
+                    options.add(OPTION_DELETE);
+                    icons.add(deleteIconRes);
+                }
             }
             if (chatInfo != null && chatInfo.participants != null && chatInfo.participants.participants != null) {
                 selectedParticipant = null;
