@@ -236,7 +236,15 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     }
 
     public void setChatAvatarContainer(ChatAvatarContainer chatAvatarContainer) {
+        if (this.chatAvatarContainer != null && this.chatAvatarContainer != chatAvatarContainer) {
+            this.chatAvatarContainer.setActionBar(null);
+        }
         this.chatAvatarContainer = chatAvatarContainer;
+        if (chatAvatarContainer != null) {
+            chatAvatarContainer.setActionBar(this);
+            checkAvatarContainerWidth(false);
+        }
+        invalidate();
     }
 
     public void setChatTitlePillLeftAligned(boolean leftAligned) {
@@ -2540,7 +2548,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     }
 
     public void checkAvatarContainerWidth(boolean animated) {
-        if (chatAvatarContainer == null) {
+        if (chatAvatarContainer == null || getMeasuredWidth() == 0) {
             return;
         }
 
@@ -2549,7 +2557,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
         final int width = chatTitlePillLeftAligned ? visualWidth
                 : Math.min(getMeasuredWidth() - dp(6 + 46 + 6 + 6 + 46 + 6), visualWidth);
-        if (animated) {
+        if (animated && (!isAdaptiveWidthSupported() || width < animatorAvatarContainerWidth.getFactor())) {
             if (animatorAvatarContainerWidth.getToFactor() != width) {
                 animatorAvatarContainerWidth.animateTo(width);
             }
@@ -2563,7 +2571,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             final int minWidth = chatAvatarContainer.hasVisibleSubtitle() ? dp(96) : dp(84);
             // 18dp visible horizontal padding per side + 6dp glassDrawable inset per side = 48dp
             final int targetWidth = Math.max(minWidth, contentWidth + dp(48));
-            if (animated) {
+            if (animated && targetWidth < animatorAdaptiveWidth.getFactor()) {
                 if (animatorAdaptiveWidth.getToFactor() != targetWidth) {
                     animatorAdaptiveWidth.animateTo(targetWidth);
                 }
