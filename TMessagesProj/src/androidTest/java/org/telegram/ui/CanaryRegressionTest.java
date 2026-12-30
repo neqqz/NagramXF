@@ -27,9 +27,10 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.SystemClock;
 import android.provider.MediaStore;
-import android.text.Layout;
 import android.text.SpannableString;
 import android.text.Spanned;
+import android.text.StaticLayout;
+import android.text.TextPaint;
 import android.text.style.URLSpan;
 import android.view.Choreographer;
 import android.view.KeyEvent;
@@ -2304,7 +2305,7 @@ public class CanaryRegressionTest {
     public void longPressOnPinAuthorIsNotAlsoAShortTap() throws Exception {
         CountDownLatch longPress = new CountDownLatch(1);
         ArrayList<Long> profiles = new ArrayList<>();
-        ChatActionCell cell = onUi(() -> {
+        PinNoticeCell cell = onUi(() -> {
             Theme.createChatResources(activity, false);
             TLGen_Chat group = new TLGen_Chat_channel();
             group.megagroup = true;
@@ -2313,7 +2314,7 @@ public class CanaryRegressionTest {
             SpannableString text = new SpannableString("Fixture pinned a message");
             text.setSpan(new URLSpan("900062"), 0, 7, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             notice.messageText = text;
-            ChatActionCell row = new ChatActionCell(activity);
+            PinNoticeCell row = new PinNoticeCell(activity);
             row.setDelegate(new ChatActionCell.ChatActionCellDelegate() {
                 @Override public boolean didLongPress(ChatActionCell row, float x, float y) {
                     longPress.countDown();
@@ -2329,18 +2330,18 @@ public class CanaryRegressionTest {
             awaitStableFrames("pin notice attached", () -> cell.isAttachedToWindow() && cell.getHeight() > 0);
             onUi(() -> {
                 assertTrue(cell.isAttachedToWindow());
-                assertTrue(touchPinAuthor(cell, MotionEvent.ACTION_DOWN));
+                assertTrue(cell.touchAuthor(MotionEvent.ACTION_DOWN));
                 return null;
             });
             assertTrue(longPress.await(5, TimeUnit.SECONDS));
             onUi(() -> {
-                touchPinAuthor(cell, MotionEvent.ACTION_UP);
+                cell.touchAuthor(MotionEvent.ACTION_UP);
                 assertTrue(profiles.isEmpty());
-                assertTrue(touchPinAuthor(cell, MotionEvent.ACTION_DOWN));
-                touchPinAuthor(cell, MotionEvent.ACTION_UP);
+                assertTrue(cell.touchAuthor(MotionEvent.ACTION_DOWN));
+                cell.touchAuthor(MotionEvent.ACTION_UP);
                 assertEquals(Collections.singletonList(900062L), profiles);
                 cell.setPinSelection(true, false);
-                assertFalse(touchPinAuthor(cell, MotionEvent.ACTION_DOWN));
+                assertFalse(cell.touchAuthor(MotionEvent.ACTION_DOWN));
                 return null;
             });
         } finally {
@@ -2351,13 +2352,24 @@ public class CanaryRegressionTest {
         }
     }
 
-    private static boolean touchPinAuthor(ChatActionCell cell, int action) throws Exception {
-        Layout text = (Layout) field(ChatActionCell.class, "textLayout").get(cell);
-        float x = field(ChatActionCell.class, "textXLeft").getInt(cell) + text.getPrimaryHorizontal(3);
-        float y = field(ChatActionCell.class, "textY").getInt(cell) + text.getLineBottom(0) * 0.5f;
-        long now = SystemClock.uptimeMillis();
-        MotionEvent event = MotionEvent.obtain(now, now, action, x, y, 0);
-        try { return cell.onTouchEvent(event); } finally { event.recycle(); }
+    private static final class PinNoticeCell extends ChatActionCell {
+        private StaticLayout text;
+
+        PinNoticeCell(Context context) { super(context); }
+
+        @Override protected StaticLayout createTextLayout(CharSequence value, TextPaint paint, int maxWidth) {
+            text = super.createTextLayout(value, paint, maxWidth);
+            return text;
+        }
+
+        boolean touchAuthor(int action) {
+            assertNotNull(text);
+            float x = (getWidth() - text.getWidth()) / 2 + text.getPrimaryHorizontal(3);
+            float y = getPaddingTop() + getTextY() + text.getLineBottom(0) * 0.5f;
+            long now = SystemClock.uptimeMillis();
+            MotionEvent event = MotionEvent.obtain(now, now, action, x, y, 0);
+            try { return onTouchEvent(event); } finally { event.recycle(); }
+        }
     }
 
     private static void awaitStableFrames(String label, BooleanSupplier ready) throws Exception {
