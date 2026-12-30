@@ -36,7 +36,13 @@ public class MenuToItemOptions implements Menu {
     }
 
     public MenuToItemOptions(@NonNull ItemOptions itemOptions, @NonNull EditTextCaption editText) {
-        this(itemOptions, editText::performMenuAction, editText.getOnPremiumMenuLockClickListener(), editText::shouldShowQuoteButton);
+        this(itemOptions, itemId -> {
+            if (itemId == android.R.id.cut || itemId == android.R.id.copy || itemId == android.R.id.paste) {
+                editText.onTextContextMenuItem(itemId);
+            } else {
+                editText.performMenuAction(itemId);
+            }
+        }, editText.getOnPremiumMenuLockClickListener(), editText::shouldShowQuoteButton);
     }
 
     @Override

@@ -58,10 +58,7 @@ public abstract class BasePill extends FrameLayout {
 
     private boolean stackVisible = true;
 
-    private final Runnable autoRefreshRunnable = () -> {
-        onUpdateData(false);
-        scheduleNextUpdate();
-    };
+    private final Runnable autoRefreshRunnable = () -> refresh(false);
 
     public BasePill(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
@@ -102,72 +99,69 @@ public abstract class BasePill extends FrameLayout {
 
     public abstract int getPillId();
 
+    private void refresh(boolean force) {
+        if (!stackVisible || !isAttachedToWindow() || getRefreshInterval() <= 0) return;
+        onUpdateData(force);
+        scheduleNextUpdate();
+    }
+
     private void scheduleNextUpdate() {
         removeCallbacks(autoRefreshRunnable);
-        if (!stackVisible) {
-            return;
-        }
+        if (!stackVisible || !isAttachedToWindow()) return;
         long interval = getRefreshInterval();
         if (interval > 0) {
             postDelayed(autoRefreshRunnable, interval);
         }
     }
 
+    private long remainingDelay(long interval) {
+        long last = globalLastUpdateTimes.get(getPillId(), 0L);
+        return last == 0L ? 0L : interval - (SystemClock.elapsedRealtime() - last);
+    }
+
     protected boolean isRefreshDue() {
         long interval = getRefreshInterval();
-        if (interval <= 0) {
-            return true;
+        return interval <= 0 || remainingDelay(interval) <= 0;
+    }
+
+    protected boolean shouldForceRefresh() {
+        return PillStackConfig.checkAndClearPendingUpdate(getPillId());
+    }
+
+    private void resumeAutoRefresh() {
+        if (!stackVisible || !isAttachedToWindow()) return;
+        long interval = getRefreshInterval();
+        if (interval <= 0) return;
+        boolean force = shouldForceRefresh();
+        long delay = force ? 0 : remainingDelay(interval);
+        if (delay > 0) {
+            removeCallbacks(autoRefreshRunnable);
+            postDelayed(autoRefreshRunnable, delay);
+        } else {
+            refresh(force);
         }
-        long lastUpdateTime = globalLastUpdateTimes.get(getPillId(), 0L);
-        return lastUpdateTime == 0 || SystemClock.elapsedRealtime() - lastUpdateTime >= interval;
+    }
+
+    public void onStackVisibilityChanged(boolean visible) {
+        if (stackVisible == visible) return;
+        stackVisible = visible;
+        if (visible) {
+            resumeAutoRefresh();
+        } else {
+            removeCallbacks(autoRefreshRunnable);
+        }
     }
 
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        long interval = getRefreshInterval();
-        if (interval <= 0) {
-            return;
-        }
-        if (PillStackConfig.checkAndClearPendingUpdate(getPillId())) {
-            onUpdateData(true);
-            scheduleNextUpdate();
-            return;
-        }
-        if (!stackVisible) {
-            return;
-        }
-        long now = SystemClock.elapsedRealtime();
-        long lastUpdateTime = globalLastUpdateTimes.get(getPillId(), 0L);
-        if (lastUpdateTime == 0 || now - lastUpdateTime >= interval) {
-            autoRefreshRunnable.run();
-        } else {
-            postDelayed(autoRefreshRunnable, interval - (now - lastUpdateTime));
-        }
+        resumeAutoRefresh();
     }
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         removeCallbacks(autoRefreshRunnable);
-    }
-
-    public void onStackVisibilityChanged(boolean visible) {
-        if (stackVisible == visible) {
-            return;
-        }
-        stackVisible = visible;
-        if (visible) {
-            long interval = getRefreshInterval();
-            if (interval > 0 && isAttachedToWindow()) {
-                if (isRefreshDue()) {
-                    onUpdateData(false);
-                }
-                scheduleNextUpdate();
-            }
-        } else {
-            removeCallbacks(autoRefreshRunnable);
-        }
     }
 
     protected void markDataUpdated() {

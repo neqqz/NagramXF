@@ -26,6 +26,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
+import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
@@ -167,9 +168,18 @@ public class IconPacksActivity extends BaseNekoSettingsActivity {
         IconPackStore.PackInfo pack = packs.get(position - customStartRow);
         ItemOptions options = ItemOptions.makeOptions(this, view);
         options.add(R.drawable.msg_edit, getString(R.string.Edit), () -> presentFragment(new IconPackEditorActivity(pack.id)));
+        options.add(R.drawable.msg_share, getString(R.string.ShareFile), () -> IconPackEditorActivity.sharePack(this, pack.id));
         options.add(R.drawable.msg_delete, getString(R.string.Delete), true, () -> {
-            IconPackStore.deletePack(pack.id);
-            applyChange();
+            if (getParentActivity() == null) return;
+            showDialog(new AlertDialog.Builder(getParentActivity())
+                    .setTitle(getString(R.string.Delete))
+                    .setMessage(LocaleController.formatString(R.string.IconPackDeleteConfirm, pack.name))
+                    .setPositiveButton(getString(R.string.Delete), (dialog, which) -> {
+                        IconPackStore.deletePack(pack.id);
+                        applyChange();
+                    })
+                    .setNegativeButton(getString(R.string.Cancel), null)
+                    .create());
         });
         if (LocaleController.isRTL) {
             options.setGravity(Gravity.LEFT);
@@ -226,10 +236,16 @@ public class IconPacksActivity extends BaseNekoSettingsActivity {
                     if (position >= baseStartRow && position < baseStartRow + 3) {
                         int index = position - baseStartRow;
                         String[] names = {getString(R.string.Default), getString(R.string.IconReplacementSolar), getString(R.string.IconReplacementRemix)};
-                        cell.setTextAndCheck(names[index], activeId == null && NaConfig.INSTANCE.getIconReplacements().Int() == index, true);
+                        cell.setTextAndCheck(names[index], activeId == null && NaConfig.INSTANCE.getIconReplacements().Int() == index, index < 2);
                     } else {
                         IconPackStore.PackInfo pack = packs.get(position - customStartRow);
-                        cell.setTextAndCheck(pack.name, pack.id.equals(activeId), position != customStartRow + packs.size() - 1);
+                        boolean checked = pack.id.equals(activeId);
+                        boolean divider = position != customStartRow + packs.size() - 1;
+                        if (android.text.TextUtils.isEmpty(pack.author)) {
+                            cell.setTextAndCheck(pack.name, checked, divider);
+                        } else {
+                            cell.setTextAndValueAndCheck(pack.name, pack.author, checked, false, divider);
+                        }
                     }
                     break;
                 }

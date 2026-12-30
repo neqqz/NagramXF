@@ -34,6 +34,8 @@ import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.TLGen_Update;
+import org.telegram.tlgen.TLGen_Updates;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.LaunchActivity;
@@ -167,9 +169,9 @@ public class PluginsController implements PluginsHooks {
 
         HookResult<SendMessagesHelper.SendMessageParams> executeSendMessageHook(int account, SendMessagesHelper.SendMessageParams params, String pluginId);
 
-        HookResult<TLRPC.Update> executeUpdateHook(String hookName, int account, TLRPC.Update update, String pluginId);
+        HookResult<TLGen_Update> executeUpdateHook(String hookName, int account, TLGen_Update update, String pluginId);
 
-        HookResult<TLRPC.Updates> executeUpdatesHook(String hookName, int account, TLRPC.Updates updates, String pluginId);
+        HookResult<TLGen_Updates> executeUpdatesHook(String hookName, int account, TLGen_Updates updates, String pluginId);
 
         Map<String, ?> getAllPluginSettings(String pluginId);
 
@@ -1505,7 +1507,7 @@ public class PluginsController implements PluginsHooks {
     }
 
     @Override
-    public TLRPC.Update executeUpdateHook(String hookName, int account, TLRPC.Update update) {
+    public TLGen_Update executeUpdateHook(String hookName, int account, TLGen_Update update) {
         if (!isPluginEngineAvailable()) {
             return update;
         }
@@ -1513,7 +1515,7 @@ public class PluginsController implements PluginsHooks {
         if (pluginIds.isEmpty()) {
             return update;
         }
-        TLRPC.Update result = update;
+        TLGen_Update result = update;
         for (String pluginId : pluginIds) {
             PluginsEngine engine = getPluginEngine(pluginId);
             if (engine == null) {
@@ -1521,7 +1523,7 @@ public class PluginsController implements PluginsHooks {
             }
             watchdog.onPluginExecutionStarted(pluginId);
             try {
-                HookResult<TLRPC.Update> hookResult = engine.executeUpdateHook(hookName, account, result, pluginId);
+                HookResult<TLGen_Update> hookResult = engine.executeUpdateHook(hookName, account, result, pluginId);
                 result = hookResult.result;
                 if (hookResult.cancel) {
                     return null;
@@ -1537,7 +1539,7 @@ public class PluginsController implements PluginsHooks {
     }
 
     @Override
-    public TLRPC.Updates executeUpdatesHook(String hookName, int account, TLRPC.Updates updates) {
+    public TLGen_Updates executeUpdatesHook(String hookName, int account, TLGen_Updates updates) {
         if (!isPluginEngineAvailable()) {
             return updates;
         }
@@ -1545,7 +1547,7 @@ public class PluginsController implements PluginsHooks {
         if (pluginIds.isEmpty()) {
             return updates;
         }
-        TLRPC.Updates result = updates;
+        TLGen_Updates result = updates;
         for (String pluginId : pluginIds) {
             PluginsEngine engine = getPluginEngine(pluginId);
             if (engine == null) {
@@ -1553,7 +1555,7 @@ public class PluginsController implements PluginsHooks {
             }
             watchdog.onPluginExecutionStarted(pluginId);
             try {
-                HookResult<TLRPC.Updates> hookResult = engine.executeUpdatesHook(hookName, account, result, pluginId);
+                HookResult<TLGen_Updates> hookResult = engine.executeUpdatesHook(hookName, account, result, pluginId);
                 result = hookResult.result;
                 if (hookResult.cancel) {
                     return null;

@@ -41,6 +41,8 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.R;
+import org.telegram.messenger.Utilities;
+import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextCell;
@@ -154,7 +156,7 @@ public class IconPackEditorActivity extends BaseNekoSettingsActivity {
         } else if (position == addRow) {
             showIconPicker();
         } else if (position == exportRow) {
-            export();
+            sharePack(this, packId);
         } else if (position >= iconsStartRow && position < iconsStartRow + icons.size()) {
             pickImage(icons.get(position - iconsStartRow));
         }
@@ -256,21 +258,35 @@ public class IconPackEditorActivity extends BaseNekoSettingsActivity {
         }
     }
 
-    private void export() {
-        Activity activity = getParentActivity();
-        if (activity == null) {
-            return;
-        }
-        try {
-            File file = IconPackStore.export(packId);
-            Uri uri = FileProvider.getUriForFile(activity, ApplicationLoader.getApplicationId() + ".provider", file);
-            Intent intent = new Intent(Intent.ACTION_SEND);
-            intent.setType("application/octet-stream");
-            intent.putExtra(Intent.EXTRA_STREAM, uri);
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            activity.startActivity(Intent.createChooser(intent, getString(R.string.ShareFile)));
-        } catch (Exception e) {
-            showError(e);
+    static void sharePack(BaseFragment fragment, String packId) {
+        Utilities.globalQueue.postRunnable(() -> {
+            try {
+                File file = IconPackStore.export(packId);
+                Uri uri = FileProvider.getUriForFile(ApplicationLoader.applicationContext,
+                        ApplicationLoader.getApplicationId() + ".provider", file);
+                AndroidUtilities.runOnUIThread(() -> {
+                    Activity activity = fragment.getParentActivity();
+                    if (activity == null || fragment.isPaused()) return;
+                    Intent intent = new Intent(Intent.ACTION_SEND);
+                    intent.setType("application/zip");
+                    intent.putExtra(Intent.EXTRA_STREAM, uri);
+                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    try {
+                        activity.startActivity(Intent.createChooser(intent, getString(R.string.ShareFile)));
+                    } catch (Exception e) {
+                        showShareError(fragment, e);
+                    }
+                });
+            } catch (Exception e) {
+                AndroidUtilities.runOnUIThread(() -> showShareError(fragment, e));
+            }
+        });
+    }
+
+    private static void showShareError(BaseFragment fragment, Exception e) {
+        FileLog.e(e);
+        if (fragment.getParentActivity() != null && !fragment.isPaused()) {
+            BulletinFactory.of(fragment).createErrorBulletin(getString(R.string.UnknownError)).show();
         }
     }
 

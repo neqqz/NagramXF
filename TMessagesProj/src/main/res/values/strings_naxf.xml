@@ -473,7 +473,8 @@
     <string name="PlayerYandexLogoutInfo">Videoshots will stop showing until you log in again.</string>
     <string name="BasePacks">Base Packs</string>
     <string name="BaseIconPackInfo">The base icon pack is used when no installed pack is enabled.</string>
-    <string name="IconPacksHint">Tap to enable or disable a pack. Hold to delete.</string>
+    <string name="IconPackDeleteConfirm">Delete the icon pack “%1$s”?</string>
+    <string name="IconPacksHint">Tap to enable or disable a pack. Hold to edit, share or delete.</string>
     <string name="CustomPillAppearance">Appearance</string>
     <string name="CustomPillAppearanceInfo">The name is only shown in pill settings. The search field shows the pill text set below.</string>
     <string name="CustomPillBodyHint">Request body</string>

@@ -29,6 +29,7 @@ import com.exteragram.messenger.pillstack.custom.CustomPillSpec;
 import com.exteragram.messenger.pillstack.custom.CustomPillStore;
 import com.exteragram.messenger.pillstack.custom.CustomPillTemplates;
 import com.exteragram.messenger.pillstack.custom.ui.CustomPillEditorActivity;
+import com.exteragram.messenger.pillstack.custom.ui.PillImportSheet;
 import com.exteragram.messenger.pillstack.custom.ui.PillTemplatesSheet;
 import org.telegram.messenger.AndroidUtilities;
 
@@ -111,6 +112,7 @@ public class PillStackPreferencesActivity extends BaseReorderManagerActivity {
     }
 
     private void refreshPills() {
+        itemDetails.clear();
         for (PillRegistry.PillInfo info : PillRegistry.getRegisteredPills()) {
             itemDetails.put(info.id(), new ItemInfo(info.name(), info.iconRes(), info.iconColorTop(), info.iconColorBottom()));
         }
@@ -513,6 +515,7 @@ public class PillStackPreferencesActivity extends BaseReorderManagerActivity {
                 }
                 case TYPE_TEXT: {
                     TextCell cell = (TextCell) holder.itemView;
+                    cell.setSubtitle(null);
                     if (position == createRow || position == installRow) {
                         cell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
                         cell.setTextAndIcon(position == createRow ? getString(R.string.CustomPillCreate) : getString(R.string.PillFromFile),
@@ -525,6 +528,12 @@ public class PillStackPreferencesActivity extends BaseReorderManagerActivity {
                     if (info != null) {
                         cell.setText(info.name, shouldDrawDivider(position));
                         cell.setColorfulIcon(info.iconColorTop, info.iconColorBottom, info.iconRes);
+                        CustomPillSpec spec = CustomPillStore.get(pillId);
+                        if (spec != null) {
+                            String host = PillImportSheet.getHost(spec);
+                            cell.setSubtitle(host == null ? getString(R.string.CustomPillSourceNone)
+                                    : host + " · " + CustomPillEditorActivity.getRefreshName(spec.refresh));
+                        }
                         applyReorderHandle(cell);
                     } else {
                         cell.setText("", shouldDrawDivider(position));

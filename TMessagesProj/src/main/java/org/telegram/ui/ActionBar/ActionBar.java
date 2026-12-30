@@ -2028,6 +2028,8 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 ellipsizeSpanAnimator.removeView(titleTextView[0]);
             }
         } else if (titleTextView[0] != null) {
+            // A title transition fades in to full opacity. Cancelling it clears the running flag.
+            final float titleAlpha = titleAnimationRunning ? 1f : titleTextView[0].getAlpha();
             titleTextView[0].animate().cancel();
             if (titleTextView[1] != null) {
                 titleTextView[1].animate().cancel();
@@ -2046,15 +2048,13 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 ellipsizeSpanAnimator.addView(titleTextView[1]);
             }
             overlayTitleAnimationInProgress = true;
-            // the new title keeps the alpha the title had, e.g. hidden under the topics opened in the side panel
-            final float titleAlpha = adaptiveBackgroundHideTitle ? 1.0f - onTopAnimated : titleTextView[0].getAlpha();
             SimpleTextView tmp = titleTextView[1];
             titleTextView[1] = titleTextView[0];
             titleTextView[0] = tmp;
             titleTextView[0].setAlpha(0);
             titleTextView[0].setTranslationY(-dp(20));
             titleTextView[0].animate()
-                    .alpha(titleAlpha)
+                    .alpha(adaptiveBackgroundHideTitle ? 1f - onTopAnimated : titleAlpha)
                     .translationY(0)
                     .setDuration(220).start();
             ViewPropertyAnimator animator = titleTextView[1].animate()
