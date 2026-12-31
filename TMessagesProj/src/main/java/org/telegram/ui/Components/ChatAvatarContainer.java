@@ -108,12 +108,14 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     private boolean occupyStatusBar = true;
     private int leftPadding = dp(8);
     private int rightAvatarPadding = 0;
+    public static final int MATERIAL_AVATAR_SIZE_DP = 46;
     private int avatarSizeInDp = 42;
     private boolean glassMode;
 
     public void setAvatarSizeInDp(int sizeDp) {
         if (avatarSizeInDp != sizeDp) {
             avatarSizeInDp = sizeDp;
+            avatarImageView.setRoundRadius(org.telegram.messenger.AvatarCornerHelper.getAvatarRoundRadius(sizeDp));
             requestLayout();
         }
     }
@@ -834,8 +836,11 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int padding = isCentered() ? dp(isPreviewMode() ? 35 : 10) : 0;
         final int width = MeasureSpec.getSize(widthMeasureSpec);
-        final int textWidth = Math.max(0, width - dp(((avatarImageView.getVisibility() == VISIBLE || isCentered()) ? 54 : 0) + 16) - padding);
-        avatarImageView.measure(MeasureSpec.makeMeasureSpec(dp(avatarSizeInDp) - 2, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(avatarSizeInDp) - 2, MeasureSpec.EXACTLY));
+        final boolean material = avatarSizeInDp == MATERIAL_AVATAR_SIZE_DP;
+        final int avatarSpace = material ? avatarSizeInDp + 11 : 54;
+        final int textWidth = Math.max(0, width - dp(((avatarImageView.getVisibility() == VISIBLE || isCentered()) ? avatarSpace : 0) + 16) - padding);
+        final int avatarSpec = MeasureSpec.makeMeasureSpec(dp(avatarSizeInDp) - (material ? 0 : 2), MeasureSpec.EXACTLY);
+        avatarImageView.measure(avatarSpec, avatarSpec);
         titleTextView.measure(MeasureSpec.makeMeasureSpec(textWidth, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(24 + 8), MeasureSpec.AT_MOST));
         if (subtitleTextView != null) {
             subtitleTextView.measure(MeasureSpec.makeMeasureSpec(textWidth, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.AT_MOST));
@@ -860,7 +865,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         }
         SimpleTextView titleTextLargerCopyView = this.titleTextLargerCopyView.get();
         if (titleTextLargerCopyView != null) {
-            int largerAvailableWidth = Math.max(0, largerWidth - dp((avatarImageView.getVisibility() == VISIBLE ? 54 : 0) + 16));
+            int largerAvailableWidth = Math.max(0, largerWidth - dp((avatarImageView.getVisibility() == VISIBLE ? avatarSpace : 0) + 16));
             titleTextLargerCopyView.measure(MeasureSpec.makeMeasureSpec(largerAvailableWidth, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(24), MeasureSpec.AT_MOST));
         }
         lastWidth = width;
@@ -926,16 +931,19 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         final int actionBarHeight = ActionBar.getCurrentActionBarHeight();
-        final int viewTop = (actionBarHeight - avatarImageView.getMeasuredHeight() - 2) / 2 + (occupyStatusBar ? AndroidUtilities.statusBarHeight : 0);
-        final int subtitleTop = viewTop + dp(glassMode ? 23.66f : 24);
+        final boolean material = avatarSizeInDp == MATERIAL_AVATAR_SIZE_DP;
+        final int inset = material ? 0 : 1;
+        final int titleTop = dp(material ? 1.66f : 1.3f);
+        final int viewTop = (actionBarHeight - avatarImageView.getMeasuredHeight() - inset * 2) / 2 + (occupyStatusBar ? AndroidUtilities.statusBarHeight : 0);
+        final int subtitleTop = viewTop + dp(material ? 26.66f : glassMode ? 23.66f : 24);
 
-        int avatarLeft = 1 + leftPadding;
+        int avatarLeft = inset + leftPadding;
         if (isCentered()) {
-            avatarLeft = getWidth() - leftPadding - avatarImageView.getMeasuredWidth() - 1;
+            avatarLeft = getWidth() - leftPadding - avatarImageView.getMeasuredWidth() - inset;
         }
-        avatarImageView.layout(avatarLeft, 1 + viewTop, avatarLeft + avatarImageView.getMeasuredWidth(), 1 + viewTop + avatarImageView.getMeasuredHeight());
+        avatarImageView.layout(avatarLeft, inset + viewTop, avatarLeft + avatarImageView.getMeasuredWidth(), inset + viewTop + avatarImageView.getMeasuredHeight());
 
-        int l = leftPadding + (avatarImageView.getVisibility() == VISIBLE && !isCentered() ? dp(glassMode ? 49.66f : 55) : (isCentered() ? 0 : dp(glassMode ? 13 : 1))) + (isCentered() ? 0 : rightAvatarPadding);
+        int l = leftPadding + (avatarImageView.getVisibility() == VISIBLE && !isCentered() ? dp(material ? avatarSizeInDp + 10.66f : glassMode ? 49.66f : 55) : (isCentered() ? 0 : dp(glassMode ? 13 : 1))) + (isCentered() ? 0 : rightAvatarPadding);
         if (isCentered() && glassMode && !isPreviewMode()) {
             l += dp(6);
         }
@@ -944,9 +952,9 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         }
         SimpleTextView titleTextLargerCopyView = this.titleTextLargerCopyView.get();
         if (getSubtitleTextView().getVisibility() != GONE) {
-            titleTextView.layout(l, viewTop + dp(1.3f) - titleTextView.getPaddingTop(), l + titleTextView.getMeasuredWidth(), viewTop + titleTextView.getTextHeight() + dp(1.3f) - titleTextView.getPaddingTop() + titleTextView.getPaddingBottom());
+            titleTextView.layout(l, viewTop + titleTop - titleTextView.getPaddingTop(), l + titleTextView.getMeasuredWidth(), viewTop + titleTextView.getTextHeight() + dp(1.3f) - titleTextView.getPaddingTop() + titleTextView.getPaddingBottom());
             if (titleTextLargerCopyView != null) {
-                titleTextLargerCopyView.layout(l, viewTop + dp(1.3f), l + titleTextLargerCopyView.getMeasuredWidth(), viewTop + titleTextLargerCopyView.getTextHeight() + dp(1.3f));
+                titleTextLargerCopyView.layout(l, viewTop + titleTop, l + titleTextLargerCopyView.getMeasuredWidth(), viewTop + titleTextLargerCopyView.getTextHeight() + dp(1.3f));
             }
         } else {
             titleTextView.layout(l, viewTop + dp(11) - titleTextView.getPaddingTop(), l + titleTextView.getMeasuredWidth(), viewTop + titleTextView.getTextHeight() + dp(11) - titleTextView.getPaddingTop() + titleTextView.getPaddingBottom());
@@ -955,15 +963,15 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             }
         }
         if (communityItem != null) {
-            final int communityItemLeft = isCentered() ? avatarLeft + dp(28f) : leftPadding + dp(29f);
+            final int communityItemLeft = material ? avatarLeft + dp(32) : isCentered() ? avatarLeft + dp(28f) : leftPadding + dp(29f);
             communityItem.layout(
                 communityItemLeft,
-                viewTop + dp(27.33f),
+                viewTop + dp(material ? 30.5f : 27.33f),
                 communityItemLeft + communityItem.getMeasuredWidth(),
-                viewTop + dp(27.33f) + communityItem.getMeasuredHeight());
+                viewTop + dp(material ? 30.5f : 27.33f) + communityItem.getMeasuredHeight());
         }
         if (timeItem != null) {
-            final int timeItemLeft = isCentered() ? avatarLeft + dp(18.333f) : leftPadding + dp(19.333f);
+            final int timeItemLeft = material ? avatarLeft + dp(20) : isCentered() ? avatarLeft + dp(18.333f) : leftPadding + dp(19.333f);
             timeItem.layout(
                 timeItemLeft,
                 viewTop - dp(8),
@@ -971,12 +979,12 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
                 viewTop - dp(8) + timeItem.getMeasuredHeight()
             );
         }
-        final int starItemLeft = isCentered() ? avatarLeft + dp(27f) : leftPadding + dp(28f);
+        final int starItemLeft = material ? avatarLeft + dp(32) : isCentered() ? avatarLeft + dp(27f) : leftPadding + dp(28f);
         if (starBgItem != null) {
-            starBgItem.layout(starItemLeft, viewTop + dp(24), starItemLeft + starBgItem.getMeasuredWidth(), viewTop + dp(24) + starBgItem.getMeasuredHeight());
+            starBgItem.layout(starItemLeft, viewTop + dp(material ? 28 : 24), starItemLeft + starBgItem.getMeasuredWidth(), viewTop + dp(material ? 28 : 24) + starBgItem.getMeasuredHeight());
         }
         if (starFgItem != null) {
-            starFgItem.layout(starItemLeft, viewTop + dp(24), starItemLeft + starFgItem.getMeasuredWidth(), viewTop + dp(24) + starFgItem.getMeasuredHeight());
+            starFgItem.layout(starItemLeft, viewTop + dp(material ? 28 : 24), starItemLeft + starFgItem.getMeasuredWidth(), viewTop + dp(material ? 28 : 24) + starFgItem.getMeasuredHeight());
         }
         if (subtitleTextView != null) {
             subtitleTextView.layout(l, subtitleTop, l + subtitleTextView.getMeasuredWidth(), subtitleTop + subtitleTextView.getTextHeight());
@@ -1602,7 +1610,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         avatarDrawable.setInfo(currentAccount, chat);
         if (avatarImageView != null) {
             avatarImageView.setForUserOrChat(chat, avatarDrawable);
-            avatarImageView.setRoundRadius(org.telegram.messenger.AvatarCornerHelper.getAvatarRoundRadius(42.0f, ChatObject.isForum(chat), ChatObject.isForum(chat) && ChatObject.hasStories(chat)));
+            avatarImageView.setRoundRadius(org.telegram.messenger.AvatarCornerHelper.getAvatarRoundRadius(avatarSizeInDp, ChatObject.isForum(chat), ChatObject.isForum(chat) && ChatObject.hasStories(chat)));
         }
     }
 
@@ -1719,7 +1727,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
                 avatarImageView.setAnimatedEmojiDrawable(null);
                 ForumUtilities.setMonoForumAvatar(currentAccount, chat, avatarDrawable, avatarImageView);
             }
-            avatarImageView.setRoundRadius(org.telegram.messenger.AvatarCornerHelper.getAvatarRoundRadius(42.0f, true));
+            avatarImageView.setRoundRadius(org.telegram.messenger.AvatarCornerHelper.getAvatarRoundRadius(avatarSizeInDp, true));
         } else if (chat != null) {
             avatarDrawable.setScaleSize(1f);
             avatarDrawable.setInfo(currentAccount, chat);
@@ -1727,7 +1735,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             if (avatarImageView != null) {
                 avatarImageView.setAnimatedEmojiDrawable(null);
                 avatarImageView.setForUserOrChat(chat, avatarDrawable);
-                avatarImageView.setRoundRadius(org.telegram.messenger.AvatarCornerHelper.getAvatarRoundRadius(42.0f, chat.forum, chat.forum && ChatObject.hasStories(chat)));
+                avatarImageView.setRoundRadius(org.telegram.messenger.AvatarCornerHelper.getAvatarRoundRadius(avatarSizeInDp, chat.forum, chat.forum && ChatObject.hasStories(chat)));
             }
         }
     }

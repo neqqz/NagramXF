@@ -21,6 +21,8 @@ import static org.telegram.messenger.LocaleController.getString;
 
 import android.annotation.SuppressLint;
 import android.animation.Animator;
+import android.animation.ObjectAnimator;
+import xyz.nextalone.nagram.NaConfig;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.app.Activity;
@@ -1176,6 +1178,17 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         final ItemOptions o = makeMenu(moreButton, true, false);
         if (!serviceTrack) {
             if (!isMyList() && !noforwards) {
+                if (messageObject.getDocument() != null && !actions.isProfileIdsLoading()) {
+                    final boolean saved = actions.isInProfile(messageObject);
+                    o.add(saved ? R.drawable.media_like_active : R.drawable.media_like,
+                            getString(saved ? R.string.AudioRemoveFromProfile : R.string.AudioAddToProfile), () -> {
+                        o.dismiss();
+                        if (messageObject == MediaController.getInstance().getPlayingMessageObject()
+                                && saved == actions.isInProfile(messageObject)) {
+                            toggleProfile();
+                        }
+                    });
+                }
                 final ItemOptions saveTo = buildSaveOptions(o, messageObject);
                 o.add(R.drawable.msg_stories_save, getString(R.string.AudioSaveTo), () -> o.openSwipeback(saveTo));
                 if (o.getLast() != null) {
@@ -2407,6 +2420,15 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
     @Override
     public int getObserverTag() {
         return TAG;
+    }
+
+    @Override
+    protected void appendOpenAnimator(boolean opening, ArrayList<Animator> animators) {
+        super.appendOpenAnimator(opening, animators);
+        if (opening && NaConfig.INSTANCE.getMaterial3EnterAnimation().Bool()) {
+            animators.add(ObjectAnimator.ofFloat(playerLayout, View.SCALE_X, 0.92f, 1f));
+            animators.add(ObjectAnimator.ofFloat(playerLayout, View.SCALE_Y, 0.92f, 1f));
+        }
     }
 
     @Override

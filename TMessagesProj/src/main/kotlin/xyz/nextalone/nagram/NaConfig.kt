@@ -1638,11 +1638,13 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
+    val material3EnterAnimation =
+        addConfig("Material3EnterAnimation", ConfigItem.configTypeBool, true)
     val newChatHeaderStyle =
         addConfig(
             "NewChatHeaderStyle",
             ConfigItem.configTypeBool,
-            false
+            true
         )
     val newNavigationBarStyle =
         addConfig(
@@ -1660,7 +1662,7 @@ object NaConfig {
         addConfig(
             "NewProfileActionsStyle",
             ConfigItem.configTypeBool,
-            false
+            true
         )
     val playerCoverColors =
         addConfig(

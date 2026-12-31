@@ -401,6 +401,7 @@
     <string name="NewLoadingStyle">Loading style</string>
     <string name="NewSliderStyle">Slider style</string>
     <string name="NewSwitchStyle">Switch style</string>
+    <string name="Material3EnterAnimation">Screen and player entrance animations</string>
     <string name="NewChatHeaderStyle">Chat header</string>
     <string name="BottomNavigationBarMode">Bottom navigation bar</string>
     <string name="NewFabStyle">Floating button</string>

@@ -20,7 +20,7 @@ import xyz.nextalone.nagram.NaConfig;
 @SuppressWarnings({"unused", "FieldCanBeLocal"})
 public class NekoMaterial3SettingsActivity extends BaseNekoXSettingsActivity {
 
-    public static final int TOTAL_STYLES = 8;
+    public static final int TOTAL_STYLES = 9;
 
     private ListAdapter listAdapter;
     private final CellGroup cellGroup = new CellGroup(this);
@@ -40,6 +40,8 @@ public class NekoMaterial3SettingsActivity extends BaseNekoXSettingsActivity {
                     getString(R.string.StyleMaterialDesign3),
                     getString(R.string.StyleOneUI)
             }, null));
+    private final AbstractConfigCell enterAnimationRow = cellGroup.appendCell(
+            new ConfigCellTextCheck(NaConfig.INSTANCE.getMaterial3EnterAnimation(), null, getString(R.string.Material3EnterAnimation)));
     private final AbstractConfigCell newChatHeaderStyleRow = cellGroup.appendCell(
             new ConfigCellTextCheck(NaConfig.INSTANCE.getNewChatHeaderStyle(), null, getString(R.string.NewChatHeaderStyle)));
     private final AbstractConfigCell newNavigationBarStyleRow = cellGroup.appendCell(
@@ -53,6 +55,7 @@ public class NekoMaterial3SettingsActivity extends BaseNekoXSettingsActivity {
 
     public static int getEnabledCount() {
         int count = 0;
+        if (NaConfig.INSTANCE.getMaterial3EnterAnimation().Bool()) count++;
         if (NaConfig.INSTANCE.getNewLoadingStyle().Bool()) count++;
         if (NaConfig.INSTANCE.getSliderStyle().Int() == SeekBarView.SLIDER_STYLE_MD3) count++;
         if (NaConfig.INSTANCE.getSwitchStyle().Int() == Switch.SWITCH_STYLE_MD3) count++;

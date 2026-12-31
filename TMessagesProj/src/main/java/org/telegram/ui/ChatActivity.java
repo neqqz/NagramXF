@@ -5145,7 +5145,7 @@ public class ChatActivity extends BaseFragment implements
         };
         avatarContainer.setGlassMode();
         if (NaConfig.INSTANCE.getNewChatHeaderStyle().Bool()) {
-            avatarContainer.setAvatarSizeInDp(38);
+            avatarContainer.setAvatarSizeInDp(ChatAvatarContainer.MATERIAL_AVATAR_SIZE_DP);
         }
         avatarContainer.allowShorterStatus = true;
         avatarContainer.premiumIconHiddable = true;

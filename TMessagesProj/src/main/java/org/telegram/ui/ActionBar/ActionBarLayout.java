@@ -63,6 +63,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.dynamicanimation.animation.FloatValueHolder;
 import androidx.dynamicanimation.animation.SpringAnimation;
+import com.exteragram.messenger.utils.ui.material.Material3Tokens;
 import androidx.dynamicanimation.animation.SpringForce;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -2031,7 +2032,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             animationProgress = 0.0f;
             lastFrameTime = System.nanoTime() / 1000000;
         }
-        if (USE_SPRING_ANIMATION) {
+        final boolean materialEnter = open && !preview && NaConfig.INSTANCE.getMaterial3EnterAnimation().Bool();
+        if (USE_SPRING_ANIMATION || materialEnter) {
             if (USE_ACTIONBAR_CROSSFADE) {
                 swipeProgress = open ? 1f : 0f;
                 invalidateActionBars();
@@ -2039,10 +2041,17 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             FloatValueHolder valueHolder = new FloatValueHolder(0);
             currentSpringAnimation = new SpringAnimation(valueHolder)
                     .setSpring(new SpringForce(SPRING_MULTIPLIER)
-                            .setStiffness(preview ? open ? SPRING_STIFFNESS_PREVIEW : SPRING_STIFFNESS_PREVIEW_OUT : SPRING_STIFFNESS)
-                            .setDampingRatio(preview ? 0.6f : 1f));
+                            .setStiffness(materialEnter ? Material3Tokens.DEFAULT_SPATIAL_STIFFNESS : preview ? open ? SPRING_STIFFNESS_PREVIEW : SPRING_STIFFNESS_PREVIEW_OUT : SPRING_STIFFNESS)
+                            .setDampingRatio(materialEnter ? Material3Tokens.DEFAULT_SPATIAL_DAMPING : preview ? 0.6f : 1f));
             currentSpringAnimation.addUpdateListener((animation, value, velocity) -> {
                 animationProgress = value / SPRING_MULTIPLIER;
+                if (materialEnter) {
+                    // A full-width screen must never overshoot and expose the edge behind it.
+                    animationProgress = Math.min(1f, animationProgress);
+                    if (value > SPRING_MULTIPLIER && currentSpringAnimation.canSkipToEnd()) {
+                        currentSpringAnimation.skipToEnd();
+                    }
+                }
                 if (USE_ACTIONBAR_CROSSFADE) {
                     swipeProgress = MathUtils.clamp(open ? (1f - animationProgress) : animationProgress, 0f, 1f);
                 }
@@ -2529,7 +2538,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     animation = fragment.onCustomTransitionAnimation(true, () -> onAnimationEndCheck(false));
                 }
                 if (animation == null) {
-                    if (USE_SPRING_ANIMATION) {
+                    if (USE_SPRING_ANIMATION || (!preview && NaConfig.INSTANCE.getMaterial3EnterAnimation().Bool())) {
                         if (preview) {
                             containerView.setAlpha(0.0f);
                             containerView.setTranslationX(0.0f);

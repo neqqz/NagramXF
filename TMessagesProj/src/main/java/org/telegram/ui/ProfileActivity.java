@@ -4104,7 +4104,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             musicView.setOnClickListener(v -> onMusicViewClicked());
             updateMusicViewState();
 
-            actionsView = new ProfileActionsView(context, ProfileUiHelper.getBandHeight());
+            actionsView = new ProfileActionsView(context, ProfileUiHelper.getBandHeight(), resourcesProvider);
             setActionsMode();
             updateNotifications(false);
 
