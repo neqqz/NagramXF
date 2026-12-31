@@ -47,6 +47,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tlgen.*;
@@ -408,15 +409,15 @@ public class PlayerActions {
 
     private void refetchMessage(MessageObject messageObject, MessageCallback callback) {
         final int messageId = messageObject.getId();
-        final TLObject request;
+        final TLMethod<?> request;
         if (messageObject.getDialogId() >= 0) {
             final TLMethod_messages_getMessages req = new TLMethod_messages_getMessages();
-            req.id.add(messageId);
+            req.id.add(MessagesController.getInputMessage(messageId));
             request = req;
         } else {
             final TLMethod_channels_getMessages req = new TLMethod_channels_getMessages();
             req.channel = MessagesController.getInstance(currentAccount).getInputChannel(-messageObject.getDialogId());
-            req.id.add(messageId);
+            req.id.add(MessagesController.getInputMessage(messageId));
             request = req;
         }
         ConnectionsManager.getInstance(currentAccount).sendRequest(request, (res, err) -> {

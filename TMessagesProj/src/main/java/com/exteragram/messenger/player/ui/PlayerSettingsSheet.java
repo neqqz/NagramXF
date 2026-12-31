@@ -557,15 +557,6 @@ public class PlayerSettingsSheet extends BottomSheetWithRecyclerListView {
         }
 
         @Override
-        public void applyServiceShaderMatrix(int w, int h, float translationX, float translationY) {
-            if (current != null) {
-                current.applyServiceShaderMatrix(w, h, translationX, translationY);
-            } else {
-                Theme.applyServiceShaderMatrix(w, h, translationX, translationY);
-            }
-        }
-
-        @Override
         public ColorFilter getAnimatedEmojiColorFilter() {
             return current != null ? current.getAnimatedEmojiColorFilter() : Theme.getAnimatedEmojiColorFilter(null);
         }
