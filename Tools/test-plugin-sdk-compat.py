@@ -1,9 +1,22 @@
 """Desktop self-check for the SDK modules ported from exteraGram (java/TLRPC are stubbed)."""
-import os, sys, tempfile, types
+import ast, os, sys, tempfile, types
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sdk_pysrc"))
+
+
+# Elyx evaluates these decorators during SDK startup, before any plugin loads.
+root = Path(__file__).resolve().parents[1]
+engine = ast.parse((root / "sdk_pysrc/elyxcore/_plugin_engine.py").read_text(encoding="utf-8"))
+controller = (root / "TMessagesProj/src/plugin/java/com/exteragram/messenger/plugins/PluginsController.java").read_text(encoding="utf-8")
+for method in ("executeUpdateHook", "executeUpdatesHook"):
+    hook = next(n for n in ast.walk(engine) if isinstance(n, ast.FunctionDef) and n.name == method)
+    override = next(d for d in hook.decorator_list if isinstance(d, ast.Call) and ast.unparse(d.func) == "joverride")
+    args = next(k.value for k in override.keywords if k.arg == "arg_types")
+    update_type = ast.unparse(args.elts[2])
+    assert f"import org.telegram.tlgen.{update_type};" in controller, update_type
+    assert f"{method}(String hookName, int account, {update_type} " in controller, method
 
 
 class TLRPC:

@@ -8,7 +8,7 @@
 # Licensed under the GNU GPL v. 3 or later, with the additional terms
 # in ADDITIONAL_TERMS.md at the root of the repository.
 
-__version__ = "1.4.9.17"
+__version__ = "1.4.9.18"
 version = (1, 4, 9, 17)
 version_str = __version__
 

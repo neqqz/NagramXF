@@ -191,7 +191,7 @@ public class PythonPluginsEngine implements PluginsController.PluginsEngine {
         }
     }
 
-    /** Message of the most recent Python.start() failure, or null if it succeeded. */
+    /** Most recent interpreter or SDK startup failure. */
     static volatile String lastPythonError;
 
     private static String describeThrowable(Throwable e) {
@@ -271,6 +271,7 @@ public class PythonPluginsEngine implements PluginsController.PluginsEngine {
         if (python == null || sdkInitialized) {
             return sdkInitialized;
         }
+        lastPythonError = null;
         if (SDK_DIR == null) {
             SDK_DIR = new File(new File(ApplicationLoader.getFilesDirFixed(), "chaquopy"), "plugins-sdk");
             if (!SDK_DIR.exists() && !SDK_DIR.mkdirs()) {
@@ -319,6 +320,7 @@ public class PythonPluginsEngine implements PluginsController.PluginsEngine {
                     }
                 }
             } catch (IOException e) {
+                lastPythonError = describeThrowable(e);
                 FileLog.e("Failed to read Python SDK version (v.txt) from APK assets", e);
                 return false;
             }
@@ -343,6 +345,7 @@ public class PythonPluginsEngine implements PluginsController.PluginsEngine {
                 installSdkArchive(currentSdkFile, true);
                 deleteFileIfExists(requestSdkFromApkFile);
             } catch (IOException e) {
+                lastPythonError = describeThrowable(e);
                 FileLog.e("Failed to install Python SDK from APK", e);
                 return false;
             }
@@ -364,8 +367,16 @@ public class PythonPluginsEngine implements PluginsController.PluginsEngine {
             PyObject sdkVersionModule = python.getModule("_sdk_version");
             PyObject startResult = sdkVersionModule.callAttr("__start__");
             boolean started = startResult != null && startResult.toBoolean();
-            accountHookDispatcher = started ? sdkVersionModule.get("_call_account_hook") : null;
-            sdkInitialized = started;
+            if (!started) {
+                String state = System.getProperty("elyx.state", "");
+                int end = state.trim().lastIndexOf('\n');
+                lastPythonError = state.startsWith("failed,") && end >= 0
+                        ? state.substring(end + 1).trim() : "SDK __start__ returned false";
+                FileLog.e("Python SDK startup failed: " + state);
+                return false;
+            }
+            accountHookDispatcher = sdkVersionModule.get("_call_account_hook");
+            sdkInitialized = true;
             PyObject versionAttr = sdkVersionModule.get("__version__");
             if (versionAttr != null) {
                 String version = versionAttr.toJava(String.class);
@@ -389,6 +400,7 @@ public class PythonPluginsEngine implements PluginsController.PluginsEngine {
             }
             return sdkInitialized;
         } catch (Throwable t) {
+            lastPythonError = describeThrowable(t);
             FileLog.e("Failed to initialize Python SDK bootstrap", t);
             try {
                 Updater.restoreSdkFromApk();
