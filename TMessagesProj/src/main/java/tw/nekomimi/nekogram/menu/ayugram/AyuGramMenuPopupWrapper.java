@@ -253,7 +253,7 @@ public class AyuGramMenuPopupWrapper {
         }
 
         if (showViewDeleted) {
-            ActionBarMenuSubItem item = addItem(mainOptionsContainer, R.drawable.msg_view_file, LocaleController.getString(R.string.ViewDeleted), false);
+            ActionBarMenuSubItem item = addItem(mainOptionsContainer, R.drawable.msg_archive, LocaleController.getString(R.string.ViewDeleted), false);
             item.setOnClickListener(v -> {
                 if (dismissMenu != null) dismissMenu.run();
                 // 带话题打开：话题内查看 / 搜索不能混进同会话其它话题的归档

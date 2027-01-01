@@ -936,7 +936,7 @@ public class CanaryRegressionTest {
         });
     }
 
-    private static <T> T storage(Callable<T> action) throws Exception {
+    static <T> T storage(Callable<T> action) throws Exception {
         FutureTask<T> task = new FutureTask<>(action);
         MessagesStorage.getInstance(0).getStorageQueue().postRunnable(task);
         return task.get(20, TimeUnit.SECONDS);
@@ -1847,7 +1847,7 @@ public class CanaryRegressionTest {
         };
     }
 
-    private static INavigationLayout attachStack(BaseFragment page) {
+    static INavigationLayout attachStack(BaseFragment page) {
         INavigationLayout stack = INavigationLayout.newLayout(activity, false);
         stack.setFragmentStack(new ArrayList<>());
         activity.addContentView(stack.getView(), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -1860,7 +1860,7 @@ public class CanaryRegressionTest {
         }
     }
 
-    private static void removeStack(INavigationLayout stack) {
+    static void removeStack(INavigationLayout stack) {
         try {
             stack.removeAllFragments();
         } finally {
@@ -2372,7 +2372,7 @@ public class CanaryRegressionTest {
         }
     }
 
-    private static void awaitStableFrames(String label, BooleanSupplier ready) throws Exception {
+    static void awaitStableFrames(String label, BooleanSupplier ready) throws Exception {
         CompletableFuture<Void> settled = new CompletableFuture<>();
         long deadline = SystemClock.uptimeMillis() + 10000;
         onUi(() -> {

@@ -190,6 +190,35 @@ public class Upstream135PortTest {
         assertEquals("original", poll.question.text);
     }
 
+    @Test public void legacyBinaryNamesResolveToCanonicalProtocolClasses() throws Exception {
+        String owner = "org.telegram.tgnet.TLRPC$";
+        assertSame(TLGen_User.class, TLClassAliases.lookup(owner + "User"));
+        assertSame(TLGen_Chat.class, TLClassAliases.lookup(owner + "Chat"));
+        assertSame(TLMethod_messages_getHistory.class, TLClassAliases.lookup(owner + "TL_messages_getHistory"));
+        Class<?> updates = Class.forName("org.telegram.tgnet.tl.TL_update");
+        assertSame(TLGen_Update_updateNewMessage.class, TLClassAliases.lookup(updates.getName() + "$TL_updateNewMessage"));
+        assertNull(TLClassAliases.lookup(owner + "TL_updateNewMessage"));
+        assertNull(TLClassAliases.lookup(owner + "TL_message"));
+        assertSame(TLRPC.TL_message.class, Class.forName(owner + "TL_message"));
+        assertNull(TLClassAliases.lookup(owner + "TL_boolTrue"));
+        assertNull(TLClassAliases.lookup("other.tgnet.TLRPC$User"));
+        Class<?> peer = TLClassAliases.lookup(owner + "TL_peerUser");
+        assertSame(TLGen_Peer_peerUser.class, peer);
+        TLGen_Peer instance = (TLGen_Peer) peer.getDeclaredConstructor().newInstance();
+        peer.getField("user_id").setLong(instance, 900270L);
+        SerializedData writer = new SerializedData();
+        instance.serializeToStream(writer);
+        SerializedData reader = new SerializedData(writer.toByteArray());
+        try {
+            TLGen_Peer copy = TLGen_Peer.TLdeserialize(reader, reader.readInt32(true), true);
+            assertSame(peer, copy.getClass());
+            assertEquals(900270L, copy.user_id);
+        } finally {
+            reader.cleanup();
+            writer.cleanup();
+        }
+    }
+
     @Test public void folderIconsSurviveSerializationOfOrdinaryAndSharedFolders() {
         for (TLGen_DialogFilter filter : new TLGen_DialogFilter[] { new TLGen_DialogFilter_dialogFilter(), new TLGen_DialogFilter_dialogFilterChatlist() }) {
             filter.id = 12;

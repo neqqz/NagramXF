@@ -5,7 +5,7 @@ set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
 out="$RUNNER_TEMP/nagram-device-tests"
 mkdir -p "$out"
-trap 'echo "Failed at line $LINENO" >>"$out/build.txt"' ERR
+trap 'echo "::error::Device check failed at line $LINENO" | tee -a "$out/build.txt"' ERR
 echo "$GITHUB_SHA" >"$out/build.txt"
 df -h "$RUNNER_TEMP" >>"$out/build.txt"
 export ANDROID_AVD_HOME="$out/avd"
@@ -28,6 +28,24 @@ for package in "${normal[@]}" "${plugin[@]}"; do
     "$tools/apksigner" verify --print-certs "$package" | grep -F 'certificate SHA-256 digest:'
     "$tools/aapt" dump badging "$package" | grep -E '^(package:|native-code:)'
 done >"$out/packages.txt"
+python3 - "$out/packages.txt" <<'PY'
+from pathlib import Path
+import os, re, sys
+lines = Path(sys.argv[1]).read_text().splitlines()
+assert len(lines) == 24, "Missing staging records"
+assert len(set(lines[1::4])) == 1, "Mismatched signing certificates"
+assert len(set(lines[2::4])) == 1, "Mismatched package versions"
+assert "name='fork.risin42.nagramx'" in lines[2] and os.environ['GITHUB_SHA'][:7] in lines[2]
+expected = {"arm64-v8a", "armeabi-v7a", "x86_64"}
+found = set()
+for path, arch in zip(lines[::4], lines[3::4]):
+    flavor, abi = re.search(r'-(normal|plugin)-([\w-]+)\.apk$', path).groups()
+    assert set(re.findall(r"'([^']+)'", arch)) == (expected if abi == "universal" else {abi})
+    found.add((flavor, abi))
+assert found == {("normal", abi) for abi in expected | {"universal"}} | {("plugin", abi) for abi in expected - {"x86_64"}}
+print("::notice::Verified 6 staging signatures, application ids, revisions and ABI sets")
+print("::notice::Staging APK SHA-256 " + " ".join(Path(row.split()[-1]).name + "=" + row.split()[0] for row in lines[::4]))
+PY
 # Verify both the Python sources and what actually made it into each signed flavor.
 {
     python -B Tools/build-plugin-sdk-zip.py --check
@@ -66,7 +84,7 @@ for attempt in 1 2 3; do
         code=${PIPESTATUS[0]}
         echo "SDK setup attempt=$attempt exit=$code" >>"$out/build.txt"
         grep -ioE 'failed to find package|failed to download|timed out|connection reset|no space left on device|not in gzip format|zip END header not found|licenses? not accepted|checksum mismatch|HTTP (response code: )?[45][[:digit:]]{2}|unknown host|SSLHandshakeException|unzip failed|access denied|error occurred while preparing' "$out/sdk-install.log" | sort -u >>"$out/build.txt" || true
-        if [[ $attempt == 3 ]]; then exit 1; fi
+        if [[ $attempt == 3 ]]; then echo "::error::Android SDK setup failed after $attempt attempts (exit $code)"; exit 1; fi
         sleep $((10 * attempt))
     fi
 done
@@ -103,11 +121,11 @@ emulator -avd NagramXF_Test34 -port 5556 -no-window -no-audio -no-snapshot -no-b
     -gpu swiftshader -camera-back none -cores 2 -memory 2048 -accel on >"$out/boot.log" 2>&1 &
 pid=$!
 for ((i=0; i<180; i++)); do
-    if ! kill -0 "$pid" 2>/dev/null; then tail -60 "$out/boot.log"; exit 1; fi
+    if ! kill -0 "$pid" 2>/dev/null; then echo "::error::Emulator exited during boot"; tail -60 "$out/boot.log"; exit 1; fi
     if [[ $(adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true) == 1 ]]; then break; fi
     sleep 4
 done
-[[ $i -lt 180 ]] || { tail -60 "$out/boot.log"; exit 1; }
+[[ $i -lt 180 ]] || { echo "::error::Android boot timeout"; tail -60 "$out/boot.log"; exit 1; }
 [[ $(adb -s "$serial" emu avd name | tr -d '\r' | sed -n '1p') == NagramXF_Test34 ]]
 adb -s "$serial" shell getprop ro.build.fingerprint | tee -a "$out/build.txt"
 # Keep the disposable display awake across the full instrumentation time budget.
@@ -136,5 +154,46 @@ if [[ $result != 0 ]] ||
     adb -s "$serial" logcat -d -b main -v brief -s CanaryDevice:I | tail -180 >"$out/events.txt" || true
     adb -s "$serial" logcat -d -b system -v brief -s ActivityTaskManager:I ActivityManager:I | grep -F 'fork.risin42.nagramx' | tail -30 >>"$out/events.txt" || true
     adb -s "$serial" logcat -d -b crash -v brief | grep -E 'FATAL EXCEPTION|Process: fork\.risin42\.nagramx|[[:alnum:].]+(Error|Exception):|at (org\.telegram|xyz\.nextalone|tw\.nekomimi|androidx\.test)\.' | tail -80 >"$out/crash.txt" || true
-    exit 1
+    # Only annotate test identifiers, exception types and source locations from the disposable device.
+    python3 - "$out" <<'PY'
+import re, sys
+from pathlib import Path
+out = Path(sys.argv[1])
+results = (out / 'results.txt').read_text(errors='replace')
+started = re.findall(r'stream=START (\w+)', results)
+for label in re.findall(r'stream=timeout: ([a-zA-Z 0-9-]{1,78}) root=', results)[:4]:
+    print('::error::Timed out waiting for ' + label)
+print('::error::Instrumentation started %d tests, last %s, chat DOWN delivered %d times' %
+      (len(started), started[-1] if started else 'none', results.count('stream=chat DOWN delivered')))
+for label, data in [('Crash', (out / 'crash.txt').read_text(errors='replace')),
+                    ('Runner', results.partition('stream=Runner error')[2]),
+                    *[('Failure', block.split('INSTRUMENTATION_STATUS_CODE:')[0]) for block in results.split('stream=FAIL ')[1:7]]]:
+    if not data: continue
+    name = re.match(r'\w+', data) if label == 'Failure' else None
+    errors = re.findall(r'\b[\w.]+(?:Exception|Error)\b', data)
+    frames = re.findall(r'at org\.telegram\.[\w.$]+\(([\w$]+\.java:\d+)\)', data)
+    if not frames: frames = re.findall(r'at (org\.telegram\.[\w.$]+)\(', data)
+    details = re.findall(r'(?:archive count|album adapter delta) expected:<\d+> but was:<\d+>|hidden row (?:selected|copied)|(?:[\w.$]+)?\.java:\d+|expected:<\d+> but was:<\d+>', data)
+    extra = re.findall(r'\b(?:hidden row (?:selected|copied)|album adapter delta|archive count|expected:<\d+> but was:<\d+>)', data)
+    print('::error::' + ' '.join(dict.fromkeys([label, name.group() if name else ''] + errors[:4] + frames[:5] + extra[:3] + details[:3])))
+PY
+    result=1
+else
+    echo "::notice::Android 14 passed all $expected tests on the signed x86_64 package. Verified ${#normal[@]} normal and ${#plugin[@]} plugin packages for SDK assets."
 fi
+# Still collect the independent package evidence on a failed device run.
+checked_variants=0
+for package in "${plugin[@]}"; do
+    if [[ "$package" == *-plugin-arm64-v8a.apk ]]; then
+        variant=$(basename "$(dirname "$package")")
+        JAVA_OPTS=-Xmx5g apkanalyzer dex packages --defined-only "$package" |
+            python3 Tools/scripts/canary-plugin-classes.py "$out/classes-$variant.txt"
+        ((checked_variants+=1))
+    fi
+done
+[[ $((checked_variants * 2)) == ${#plugin[@]} ]]
+for package in "${apk[0]}" "${plugin[0]}"; do
+    "$tools/aapt" dump resources "$package" | grep -E 'drawable/msg_archive([:[:space:]]|$)' > /dev/null
+done
+echo "::notice::Verified archive icon resource in both flavors"
+exit "$result"

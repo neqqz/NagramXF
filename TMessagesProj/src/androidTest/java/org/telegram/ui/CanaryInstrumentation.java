@@ -81,6 +81,13 @@ public final class CanaryInstrumentation extends Instrumentation {
     }
 
     private static int priority(Description test) {
+        if (test.getTestClass() == ChatGestureTest.class) {
+            // JUnit sorts the entire suite as well as its methods.
+            String name = test.getMethodName();
+            if (name == null || name.startsWith("selectionIcons") || name.startsWith("album")) return 5;
+            if (name.startsWith("ordinaryLongPress")) return 6;
+            return 7;
+        }
         if ("selectedMessageCountFitsStandardActionsAcrossWidths".equals(test.getMethodName())) return -2;
         if ("replacementTabsFitOnFirstLayoutAndScrollOnlyWhenNarrow".equals(test.getMethodName())) return -1;
         if ("videoSeparatorsStayDarkWhileOrdinaryMenusFollowTheme".equals(test.getMethodName())) return 0;
@@ -122,7 +129,8 @@ public final class CanaryInstrumentation extends Instrumentation {
                         SwipePortTest.class, PillPortTest.class, AiEndpointPortTest.class,
                         DialogListPortTest.class, LocalPinSyncPortTest.class, RichTranslationPortTest.class,
                         FrameCopyPortTest.class, SaveFeedbackPortTest.class, MentionQueryPortTest.class,
-                        Upstream135PortTest.class, SelectionCombinePortTest.class, AiServiceProbePortTest.class)
+                        Upstream135PortTest.class, SelectionCombinePortTest.class, AiServiceProbePortTest.class,
+                        RangeArchivePortTest.class, ChatGestureTest.class)
                         .sortWith(Comparator.comparingInt(CanaryInstrumentation::priority)));
             } finally {
                 CanaryRegressionTest.finish();

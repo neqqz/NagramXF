@@ -22,7 +22,6 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.ScaleStateListAnimator;
@@ -86,26 +85,6 @@ public class ChatActivityActionsButtonsLayout extends LinearLayout {
         return replyButton.button;
     }
 
-    /*private void addTextView(ButtonHolder button, String text, @DrawableRes int iconRes, boolean iconLeft) {
-        TextView forwardButton = new TextView(getContext());
-        forwardButton.setText(text);
-        forwardButton.setGravity(Gravity.CENTER_VERTICAL);
-        forwardButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-        forwardButton.setPadding(AndroidUtilities.dp(21), 0, AndroidUtilities.dp(21), 0);
-        forwardButton.setCompoundDrawablePadding(AndroidUtilities.dp(6));
-        forwardButton.setTypeface(AndroidUtilities.bold());
-        Drawable image = getContext().getResources().getDrawable(iconRes).mutate();
-        forwardButton.setCompoundDrawablesWithIntrinsicBounds(iconLeft ? image : null, null, iconLeft ? null : image, null);
-
-        button.textView = forwardButton;
-        button.icon = image;
-        applyColors(button);
-        button.button.addView(forwardButton, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
-        if (getDialogId() == UserObject.VERIFY) {
-            forwardButton.setVisibility(View.GONE);
-        }
-    }*/
-
     private void addTextView(ButtonHolder button, String text, @DrawableRes int iconRes, boolean iconLeft) {
         TextView textView = new TextView(getContext());
         textView.setGravity(Gravity.CENTER_VERTICAL);
@@ -123,10 +102,9 @@ public class ChatActivityActionsButtonsLayout extends LinearLayout {
             return;
         }
         holder.textView.setText(text);
-        Drawable image = iconRes == 0 ? null : getContext().getResources().getDrawable(iconRes).mutate();
-        holder.icon = image;
+        holder.icon = iconRes == 0 ? null : getContext().getResources().getDrawable(iconRes).mutate();
+        holder.textView.setCompoundDrawablesWithIntrinsicBounds(iconLeft ? holder.icon : null, null, iconLeft ? null : holder.icon, null);
         applyColors(holder);
-        holder.textView.setCompoundDrawablesWithIntrinsicBounds(iconLeft ? image : null, null, iconLeft ? null : image, null);
     }
 
 

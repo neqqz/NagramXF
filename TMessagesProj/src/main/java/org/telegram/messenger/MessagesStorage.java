@@ -16975,12 +16975,16 @@ public class MessagesStorage extends BaseController {
         ArrayList<TLRPC.Message> snapshot = new ArrayList<>();
         HashSet<Integer> seen = new HashSet<>();
         String where = " WHERE uid = " + dialogId + " AND mid IN (" + TextUtils.join(",", ids) + ")";
+        String topicWhere = where + (topicId != 0 ? " AND topic_id = " + topicId : "");
         SQLiteCursor cursor = null;
         try {
+            // Prefer the conversation copy. Media and pins can be the only cached copy of a selected id.
             cursor = database.queryFinalized("SELECT mid, data, date, ttl FROM messages_v2" + where
-                    + " UNION ALL SELECT mid, data, date, ttl FROM messages_topics" + where
-                    + (topicId != 0 ? " AND topic_id = " + topicId : ""));
-            while (cursor.next()) {
+                    + " UNION ALL SELECT mid, data, date, ttl FROM messages_topics" + topicWhere
+                    + " UNION ALL SELECT mid, data, date, 0 FROM media_topics" + topicWhere
+                    + " UNION ALL SELECT mid, data, date, 0 FROM media_v4" + where
+                    + " UNION ALL SELECT mid, data, NULL, 0 FROM chat_pinned_v2" + where);
+            while (seen.size() < ids.size() && cursor.next()) {
                 int mid = cursor.intValue(0);
                 if (seen.contains(mid) || AyuState.isDeletePermitted(dialogId, mid)) continue;
                 NativeByteBuffer data = cursor.byteBufferValue(1);
@@ -16991,7 +16995,7 @@ public class MessagesStorage extends BaseController {
                     message.readAttachPath(data, userId);
                     message.id = mid;
                     message.dialog_id = dialogId;
-                    message.date = cursor.intValue(2);
+                    if (!cursor.isNull(2)) message.date = cursor.intValue(2);
                     if (message.ttl == 0) message.ttl = cursor.intValue(3);
                     snapshot.add(message);
                     seen.add(mid);
